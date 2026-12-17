@@ -1588,6 +1588,10 @@ def attach_incidents(result, signals, simulation=False):
     return result
 
 
+from governance.api import gov_bp
+app.register_blueprint(gov_bp)
+
+
 @app.route("/api/integrity")
 def api_integrity():
     from supply_chain.checks import run_supply_chain_checks
