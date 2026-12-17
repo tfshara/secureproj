@@ -1,0 +1,1344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DevSecMLOps Dashboard</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Syne:wght@400;500;600;700&display=swap');
+:root{--bg:#0b0e14;--panel:#111520;--panel2:#161b27;--border:rgba(255,255,255,0.07);--border2:rgba(255,255,255,0.12);--green:#00e5a0;--gdim:rgba(0,229,160,0.12);--amber:#f5a623;--adim:rgba(245,166,35,0.12);--red:#ff4d4d;--rdim:rgba(255,77,77,0.12);--blue:#4a9eff;--bdim:rgba(74,158,255,0.1);--text:#c8cdd8;--dim:#5a6070;--mid:#8892a0;--mono:'JetBrains Mono',monospace;--display:'Syne',sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--display);background:var(--bg);color:var(--text);min-height:100vh;padding:20px}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;padding-bottom:16px;border-bottom:1px solid var(--border)}
+.logo{display:flex;align-items:center;gap:10px}
+.logo-mark{width:32px;height:32px;background:linear-gradient(135deg,var(--green),var(--blue));border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;color:#000;font-family:var(--mono)}
+.logo-title{font-size:16px;font-weight:600;color:#fff}
+.logo-sub{font-size:10px;color:var(--dim);font-family:var(--mono);letter-spacing:.06em;margin-top:1px}
+.header-right{display:flex;align-items:center;gap:12px}
+.mode-toggle{display:flex;background:var(--panel);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.mode-btn{padding:6px 16px;font-size:12px;font-family:var(--display);font-weight:500;border:none;cursor:pointer;background:transparent;color:var(--mid);transition:all .2s}
+.mode-btn.active{background:var(--bdim);color:var(--blue)}
+.live-dot{width:8px;height:8px;border-radius:50%;background:var(--dim);transition:all .3s}
+.live-dot.on{background:var(--green);box-shadow:0 0 8px var(--green);animation:pdot 2s ease-in-out infinite}
+@keyframes pdot{0%,100%{opacity:1}50%{opacity:.45}}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
+.mc{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:14px 16px;position:relative;overflow:hidden}
+.mc::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;border-radius:2px 2px 0 0}
+.mc.g::before{background:var(--green)}.mc.b::before{background:var(--blue)}.mc.a::before{background:var(--amber)}.mc.r::before{background:var(--red)}
+.mc-label{font-size:10px;font-family:var(--mono);color:var(--dim);letter-spacing:.06em;text-transform:uppercase}
+.mc-val{font-size:26px;font-weight:700;font-family:var(--mono);margin:4px 0 2px}
+.mc-val.g{color:var(--green)}.mc-val.b{color:var(--blue)}.mc-val.a{color:var(--amber)}.mc-val.r{color:var(--red)}
+.mc-sub{font-size:11px;color:var(--dim)}
+.grid{display:grid;grid-template-columns:1fr 300px;gap:14px}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px}
+.ptitle{font-size:10px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);margin-bottom:14px;font-family:var(--mono);display:flex;align-items:center;gap:6px}
+.pdot{width:5px;height:5px;border-radius:50%}
+.sig-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sig-section-label{grid-column:1/3;font-size:9px;font-family:var(--mono);color:var(--dim);letter-spacing:.1em;text-transform:uppercase;margin-bottom:2px;margin-top:4px}
+.sig-row{background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:5px}
+.sig-top{display:flex;justify-content:space-between;align-items:center}
+.sig-name{font-size:11px;font-family:var(--mono);color:var(--mid)}
+.sig-val{font-size:12px;font-weight:600;font-family:var(--mono)}
+.bar-bg{height:4px;background:rgba(255,255,255,0.05);border-radius:2px}
+.bar{height:4px;border-radius:2px;transition:width .6s cubic-bezier(.4,0,.2,1),background .4s}
+.risk-panel{grid-row:1/4}
+.tabs{display:flex;gap:2px;background:var(--panel2);border-radius:8px;padding:3px;margin-bottom:14px}
+.tab-btn{flex:1;padding:6px;font-size:11px;font-family:var(--mono);border:none;background:transparent;color:var(--dim);border-radius:6px;cursor:pointer;transition:all .2s}
+.tab-btn.active{background:var(--panel);color:var(--text)}
+.tab-content{display:none}.tab-content.active{display:block}
+.gauge-wrap{display:flex;flex-direction:column;align-items:center;padding:8px 0}
+.risk-label{font-size:10px;font-family:var(--mono);color:var(--dim);text-transform:uppercase;letter-spacing:.08em}
+.risk-big{font-size:50px;font-weight:700;font-family:var(--mono);margin:4px 0;transition:color .4s}
+.decision-badge{display:inline-flex;align-items:center;gap:6px;padding:6px 16px;border-radius:20px;font-size:11px;font-weight:600;font-family:var(--mono);letter-spacing:.05em;margin:6px 0 12px;transition:all .3s}
+.d-deploy{background:var(--gdim);color:var(--green);border:1px solid rgba(0,229,160,.3)}
+.d-review{background:var(--adim);color:var(--amber);border:1px solid rgba(245,166,35,.3)}
+.d-block{background:var(--rdim);color:var(--red);border:1px solid rgba(255,77,77,.3)}
+.risk-track{width:100%;height:10px;background:rgba(255,255,255,0.05);border-radius:5px;overflow:hidden;margin-bottom:5px}
+.risk-fill{height:100%;border-radius:5px;transition:width .5s ease,background .4s}
+.risk-legend{display:flex;justify-content:space-between;font-size:10px;font-family:var(--mono);color:var(--dim);margin-bottom:14px;width:100%}
+.prog-bar{height:3px;background:var(--blue);width:0;transition:width .1s linear;border-radius:2px;margin-bottom:12px}
+.run-btn{width:100%;padding:11px;border-radius:10px;border:none;font-family:var(--display);font-size:13px;font-weight:600;cursor:pointer;letter-spacing:.04em;transition:all .2s}
+.run-btn.idle{background:var(--bdim);color:var(--blue);border:1px solid rgba(74,158,255,.3)}
+.run-btn.idle:hover{background:rgba(74,158,255,.22)}
+.run-btn.running{background:var(--adim);color:var(--amber);border:1px solid rgba(245,166,35,.3);cursor:not-allowed}
+.run-btn.done{background:var(--gdim);color:var(--green);border:1px solid rgba(0,229,160,.3)}
+.run-btn.blocked{background:var(--rdim);color:var(--red);border:1px solid rgba(255,77,77,.3)}
+.sel{width:100%;background:var(--panel2);border:1px solid var(--border2);border-radius:8px;padding:8px 10px;color:var(--text);font-family:var(--mono);font-size:12px;margin-bottom:10px;cursor:pointer;appearance:none;outline:none}
+.sel:focus{border-color:var(--blue)}
+.sdesc{font-size:11px;font-family:var(--mono);color:var(--mid);padding:10px;background:var(--panel2);border-radius:7px;border:1px solid var(--border);line-height:1.6;margin-bottom:12px}
+.slider-row{display:flex;flex-direction:column;gap:3px;margin-bottom:10px}
+.slider-head{display:flex;justify-content:space-between;font-size:11px;font-family:var(--mono);color:var(--mid)}
+input[type=range]{width:100%;accent-color:var(--blue);height:4px}
+.explain-list{margin-top:12px;display:flex;flex-direction:column;gap:5px}
+.explain-item{font-size:11px;font-family:var(--mono);padding:7px 10px;background:var(--panel2);border-radius:6px;border-left:3px solid var(--dim);color:var(--mid)}
+.explain-item.bad{border-color:var(--red);color:var(--text)}
+.explain-item.ok{border-color:var(--green);color:var(--mid)}
+.canary-row{display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:10px}
+.cbox{flex:1;text-align:center;padding:8px;border-radius:7px;font-size:10px;font-family:var(--mono);border:1px solid var(--border)}
+.cbox.active{border-color:rgba(0,229,160,.3);background:var(--gdim);color:var(--green)}
+.cbox.new{border-color:rgba(74,158,255,.3);background:var(--bdim);color:var(--blue)}
+.cbox.idle{color:var(--dim)}
+.carr{color:var(--dim);font-size:14px}
+.cstatus{font-size:10px;font-family:var(--mono);color:var(--dim);text-align:center;margin-bottom:12px;transition:color .3s}
+.mon-rows{display:flex;flex-direction:column;gap:8px}
+.mon-row{display:flex;align-items:center;gap:10px}
+.mon-lbl{font-size:11px;font-family:var(--mono);color:var(--mid);min-width:90px}
+.mon-track{flex:1;height:5px;background:rgba(255,255,255,0.05);border-radius:3px;overflow:hidden}
+.mon-fill{height:100%;border-radius:3px;transition:width .7s ease,background .4s}
+.mon-v{font-size:11px;font-family:var(--mono);min-width:40px;text-align:right}
+.log-list{display:flex;flex-direction:column;gap:5px;max-height:200px;overflow-y:auto}
+.log-item{display:flex;align-items:flex-start;gap:10px;font-size:11px;font-family:var(--mono);padding:8px 10px;border-radius:7px;background:var(--panel2);border:1px solid var(--border);animation:sli .3s ease}
+@keyframes sli{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+.log-t{color:var(--dim);min-width:60px}
+.log-m{color:var(--text);flex:1}
+.log-b{font-size:10px;padding:1px 7px;border-radius:10px;font-weight:600;white-space:nowrap;align-self:center}
+.lb-g{background:var(--gdim);color:var(--green)}.lb-a{background:var(--adim);color:var(--amber)}.lb-r{background:var(--rdim);color:var(--red)}.lb-b{background:var(--bdim);color:var(--blue)}
+.empty{font-size:11px;font-family:var(--mono);color:var(--dim);text-align:center;padding:20px 0}
+.toast{position:fixed;bottom:20px;right:20px;background:#1a0a0a;border:1px solid var(--red);border-radius:8px;padding:12px 16px;font-size:12px;font-family:var(--mono);color:var(--red);display:none;z-index:999}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-mark">S</div>
+    <div>
+      <div class="logo-title">SecureMLOps Control</div>
+      <div class="logo-sub">DEVSECMLOPS FRAMEWORK — CONNECTED TO AWS</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <span id="api-status" style="font-size:11px;font-family:var(--mono);color:var(--dim)">backend: checking...</span>
+    <div class="mode-toggle">
+      <button class="mode-btn active" id="btn-sim" onclick="setMode('sim')">Simulation</button>
+      <button class="mode-btn"        id="btn-rt"  onclick="setMode('rt')">Real-Time</button>
+    </div>
+    <div class="live-dot" id="live-dot"></div>
+  </div>
+</header>
+
+<!-- METRICS — FIX: "CPU Spike" → "Latency Spike" -->
+<div class="metrics">
+  <div class="mc g"><div class="mc-label">Model Accuracy</div><div class="mc-val g" id="m-acc">—</div><div class="mc-sub">Drift: <span id="m-drift">—</span></div></div>
+  <div class="mc b"><div class="mc-label">Entropy</div><div class="mc-val b" id="m-entr">—</div><div class="mc-sub">Variance: <span id="m-var">—</span></div></div>
+  <div class="mc a"><div class="mc-label">Latency Spike</div><div class="mc-val a" id="m-cpu">—</div><div class="mc-sub">Train time: <span id="m-tt">—</span></div></div>
+  <div class="mc r"><div class="mc-label">Security Flags</div><div class="mc-val r" id="m-sec">—</div><div class="mc-sub">IAM: <span id="m-perm">—</span></div></div>
+</div>
+
+<div class="grid">
+
+  <div style="display:flex;flex-direction:column;gap:14px">
+
+    <!-- SIGNALS -->
+    <div class="panel">
+      <div class="ptitle"><span class="pdot" style="background:var(--blue)"></span>Input Signal Matrix</div>
+      <div class="sig-grid">
+        <div class="sig-section-label" style="grid-column:1/3">ML Behaviour</div>
+        <div class="sig-row"><div class="sig-top"><span class="sig-name">accuracy_drift</span><span class="sig-val" id="sv-ad">—</span></div><div class="bar-bg"><div class="bar" id="sb-ad"></div></div></div>
+        <div class="sig-row"><div class="sig-top"><span class="sig-name">entropy</span><span class="sig-val" id="sv-pe">—</span></div><div class="bar-bg"><div class="bar" id="sb-pe"></div></div></div>
+        <div class="sig-row"><div class="sig-top"><span class="sig-name">conf_variance</span><span class="sig-val" id="sv-cv">—</span></div><div class="bar-bg"><div class="bar" id="sb-cv"></div></div></div>
+        <div class="sig-row"><div class="sig-top"><span class="sig-name">training_time</span><span class="sig-val" id="sv-tt">—</span></div><div class="bar-bg"><div class="bar" id="sb-tt"></div></div></div>
+        <!-- FIX: cloud section — latency_spike replaces cpu_spike, added error_rate + throttle_count -->
+        <div class="sig-section-label" style="grid-column:1/3">Cloud Security & Runtime</div>
+        <div class="sig-row"><div class="sig-top"><span class="sig-name">latency_spike</span><span class="sig-val" id="sv-ls">—</span></div><div class="bar-bg"><div class="bar" id="sb-ls"></div></div></div>
+        <div class="sig-row"><div class="sig-top"><span class="sig-name">perm_change</span><span class="sig-val" id="sv-pc">—</span></div><div class="bar-bg"><div class="bar" id="sb-pc"></div></div></div>
+        <div class="sig-row"><div class="sig-top"><span class="sig-name">dataset_public</span><span class="sig-val" id="sv-dp">—</span></div><div class="bar-bg"><div class="bar" id="sb-dp"></div></div></div>
+        <div class="sig-row"><div class="sig-top"><span class="sig-name">model_access</span><span class="sig-val" id="sv-ma">—</span></div><div class="bar-bg"><div class="bar" id="sb-ma"></div></div></div>
+        <div class="sig-row"><div class="sig-top"><span class="sig-name">error_rate</span><span class="sig-val" id="sv-er">—</span></div><div class="bar-bg"><div class="bar" id="sb-er"></div></div></div>
+        <div class="sig-row"><div class="sig-top"><span class="sig-name">throttle_count</span><span class="sig-val" id="sv-th">—</span></div><div class="bar-bg"><div class="bar" id="sb-th"></div></div></div>
+      </div>
+    </div>
+
+    <!-- MONITOR — FIX: "CPU" → "Throttle", updated thresholds -->
+    <div class="panel">
+      <div class="ptitle"><span class="pdot" style="background:var(--green)"></span>Live Monitoring — Canary Deployment</div>
+      <div class="canary-row">
+        <div class="cbox active" id="c-prod">STABLE v1.4<br><span style="font-size:9px;opacity:.7">90% traffic</span></div>
+        <div class="carr">⟶</div>
+        <div class="cbox idle" id="c-new">CANARY v1.5<br><span style="font-size:9px;opacity:.7">10% traffic</span></div>
+      </div>
+      <div class="cstatus" id="cstatus">Awaiting deployment approval</div>
+      <div class="mon-rows">
+        <div class="mon-row"><span class="mon-lbl">Error rate</span><div class="mon-track"><div class="mon-fill" id="mon-err" style="width:0%;background:var(--green)"></div></div><span class="mon-v" id="mon-err-v" style="color:var(--green)">—</span></div>
+        <div class="mon-row"><span class="mon-lbl">Latency</span><div class="mon-track"><div class="mon-fill" id="mon-lat" style="width:0%;background:var(--blue)"></div></div><span class="mon-v" id="mon-lat-v" style="color:var(--blue)">—</span></div>
+        <div class="mon-row"><span class="mon-lbl">Throttle</span><div class="mon-track"><div class="mon-fill" id="mon-cpu2" style="width:0%;background:var(--amber)"></div></div><span class="mon-v" id="mon-cpu2-v" style="color:var(--amber)">—</span></div>
+        <div class="mon-row"><span class="mon-lbl">Anomaly score</span><div class="mon-track"><div class="mon-fill" id="mon-anom" style="width:0%;background:var(--green)"></div></div><span class="mon-v" id="mon-anom-v" style="color:var(--green)">—</span></div>
+      </div>
+    </div>
+
+    <!-- LOG -->
+    <div class="panel">
+      <div class="ptitle"><span class="pdot" style="background:var(--dim)"></span>Deployment Log</div>
+      <div class="log-list" id="log-list"><div class="empty">No events yet — run a deployment check</div></div>
+    </div>
+  </div>
+
+  <!-- RIGHT: risk panel -->
+  <div class="panel risk-panel">
+    <div class="ptitle"><span class="pdot" style="background:var(--amber)"></span>Risk Engine</div>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="setTab('assess')" id="t-assess">Assess</button>
+      <button class="tab-btn"        onclick="setTab('scenario')" id="t-scenario">Scenarios</button>
+      <button class="tab-btn"        onclick="setTab('manual')"   id="t-manual">Manual</button>
+    </div>
+
+    <!-- ASSESS TAB -->
+    <div class="tab-content active" id="tc-assess">
+      <div class="gauge-wrap">
+        <div class="risk-label">Risk Score</div>
+        <div class="risk-big" id="risk-big" style="color:var(--green)">—</div>
+        <div class="decision-badge d-deploy" id="risk-decision">Awaiting</div>
+        <div style="width:100%">
+          <div class="risk-track"><div class="risk-fill" id="risk-fill" style="width:0%;background:var(--green)"></div></div>
+          <div class="risk-legend"><span>0.0</span><span style="color:var(--amber)">0.35</span><span style="color:var(--red)">0.65</span><span>1.0</span></div>
+        </div>
+      </div>
+      <div id="explain-list" class="explain-list"></div>
+      <div style="height:14px"></div>
+      <div class="prog-bar" id="prog"></div>
+      <button class="run-btn idle" id="run-btn" onclick="runAssessment()">Run Deployment Check</button>
+    </div>
+
+    <!-- SCENARIO TAB — FIX: latency_spike replaces cpu_spike, removed network_anomaly -->
+    <div class="tab-content" id="tc-scenario">
+      <div style="font-size:10px;font-family:var(--mono);color:var(--dim);margin-bottom:8px;">Select attack scenario</div>
+      <select class="sel" id="scenario-sel" onchange="applyScenario()">
+        <option value="normal">Normal deployment</option>
+        <option value="drift">Drift attack</option>
+        <option value="poison">Data poisoning</option>
+        <option value="infra">Infrastructure compromise</option>
+        <option value="combined">Combined attack</option>
+      </select>
+      <div class="sdesc" id="sdesc">All signals within normal thresholds.</div>
+      <button class="run-btn idle" id="s-run-btn" onclick="runScenario()">Simulate Scenario</button>
+    </div>
+
+    <!-- MANUAL TAB — FIX: ls → latency_spike corrected in map -->
+    <div class="tab-content" id="tc-manual">
+      <div class="slider-row"><div class="slider-head"><span>accuracy</span><span id="sl-acc">0.92</span></div><input type="range" min="0" max="1" step="0.01" value="0.92" oninput="slUpdate('acc',this.value)"></div>
+      <div class="slider-row"><div class="slider-head"><span>accuracy_drift</span><span id="sl-ad">0.03</span></div><input type="range" min="0" max="1" step="0.01" value="0.03" oninput="slUpdate('ad',this.value)"></div>
+      <div class="slider-row"><div class="slider-head"><span>confidence_variance</span><span id="sl-cv">0.08</span></div><input type="range" min="0" max="1" step="0.01" value="0.08" oninput="slUpdate('cv',this.value)"></div>
+      <div class="slider-row"><div class="slider-head"><span>entropy</span><span id="sl-pe">0.42</span></div><input type="range" min="0" max="1" step="0.01" value="0.42" oninput="slUpdate('pe',this.value)"></div>
+      <div class="slider-row"><div class="slider-head"><span>training_time</span><span id="sl-tt">4.2</span></div><input type="range" min="0" max="20" step="0.1" value="4.2" oninput="slUpdate('tt',this.value)"></div>
+      <div class="slider-row"><div class="slider-head"><span>latency_spike</span><span id="sl-ls">0.18</span></div><input type="range" min="0" max="1" step="0.01" value="0.18" oninput="slUpdate('ls',this.value)"></div>
+      <div class="slider-row"><div class="slider-head"><span>permission_change</span><span id="sl-pc">0</span></div><input type="range" min="0" max="1" step="1" value="0" oninput="slUpdate('pc',this.value)"></div>
+      <div class="slider-row"><div class="slider-head"><span>dataset_public</span><span id="sl-dp">0</span></div><input type="range" min="0" max="1" step="1" value="0" oninput="slUpdate('dp',this.value)"></div>
+      <div style="height:10px"></div>
+      <button class="run-btn idle" onclick="runManual()">Calculate Risk</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API = '';
+
+let mode = 'sim';
+let monTimer = null;
+let logEntries = [];
+
+// FIX: latency_spike replaces cpu_spike, removed network_anomaly
+let currentSignals = {
+  accuracy: .92, accuracy_drift: .03, confidence_variance: .08,
+  entropy: .42, training_time: 4.2, latency_spike: .18,
+  permission_change: 0, dataset_public: 0, model_access_count: 0,
+  error_rate: 0, throttle_count: 0
+};
+let manualSignals = {...currentSignals};
+
+// FIX: all scenarios use latency_spike, no network_anomaly
+const SCENARIOS = {
+  normal:   {s:{accuracy:.92,accuracy_drift:.03,confidence_variance:.08,entropy:.42,training_time:4.2,latency_spike:.18,permission_change:0,dataset_public:0,model_access_count:0,error_rate:0,throttle_count:0},   d:"All signals within normal thresholds. Deployment expected to be approved."},
+  drift:    {s:{accuracy:.71,accuracy_drift:.31,confidence_variance:.44,entropy:.78,training_time:9.8,latency_spike:.35,permission_change:0,dataset_public:0,model_access_count:18,error_rate:0.02,throttle_count:1},  d:"Accuracy drift and entropy elevated — possible distribution shift."},
+  poison:   {s:{accuracy:.58,accuracy_drift:.67,confidence_variance:.72,entropy:.89,training_time:6.1,latency_spike:.42,permission_change:0,dataset_public:1,model_access_count:88,error_rate:0.05,throttle_count:2},  d:"Dataset exposed publicly. Likely data poisoning."},
+  infra:    {s:{accuracy:.88,accuracy_drift:.12,confidence_variance:.19,entropy:.55,training_time:5.3,latency_spike:.88,permission_change:1,dataset_public:0,model_access_count:145,error_rate:0.12,throttle_count:8}, d:"IAM permission change + Latency spike. Infrastructure compromise suspected."},
+  combined: {s:{accuracy:.41,accuracy_drift:.75,confidence_variance:.81,entropy:.92,training_time:14.2,latency_spike:.95,permission_change:1,dataset_public:1,model_access_count:312,error_rate:0.35,throttle_count:20},d:"All attack vectors active. Deployment will be blocked."},
+};
+
+function now(){const d=new Date();return [d.getHours(),d.getMinutes(),d.getSeconds()].map(x=>x.toString().padStart(2,'0')).join(':')}
+function gc(v){return v<.3?'var(--green)':v<.6?'var(--amber)':'var(--red)'}
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.style.display='block';setTimeout(()=>t.style.display='none',4000)}
+
+function addLog(msg,type='b'){
+  const list=document.getElementById('log-list');
+  if(logEntries.length===0)list.innerHTML='';
+  const bmap={g:'lb-g',a:'lb-a',r:'lb-r',b:'lb-b'};
+  const lmap={g:'DEPLOY',a:'REVIEW',r:'BLOCKED',b:'INFO'};
+  const el=document.createElement('div');
+  el.className='log-item';
+  el.innerHTML=`<span class="log-t">${now()}</span><span class="log-m">${msg}</span><span class="log-b ${bmap[type]}">${lmap[type]}</span>`;
+  list.prepend(el);
+  logEntries.unshift(msg);
+  if(list.children.length>15)list.removeChild(list.lastChild);
+}
+
+function setMode(m){
+  mode=m;
+  document.getElementById('btn-sim').classList.toggle('active',m==='sim');
+  document.getElementById('btn-rt').classList.toggle('active',m==='rt');
+  const dot=document.getElementById('live-dot');
+  dot.classList.toggle('on',m==='rt');
+  addLog(m==='rt'?'Switched to Real-Time — fetching AWS signals...':'Switched to Simulation mode','b');
+  if(m==='rt') fetchAndShowRealtime();
+}
+
+function setTab(t){
+  ['assess','scenario','manual'].forEach(id=>{
+    document.getElementById('tc-'+id).classList.toggle('active',id===t);
+    document.getElementById('t-'+id).classList.toggle('active',id===t);
+  });
+}
+
+// FIX: full updateSignalUI with latency_spike, error_rate, throttle_count, safe mac fallback
+function updateSignalUI(s){
+  const mac = s.model_access_count || 0;  // FIX: safe fallback prevents NaN
+  const er  = s.error_rate         || 0;
+  const th  = s.throttle_count     || 0;
+  const ls  = s.latency_spike      || 0;
+
+  const sv=(id,val,col,fmt)=>{
+    const el=document.getElementById('sv-'+id);
+    const bar=document.getElementById('sb-'+id);
+    if(!el||!bar) return;
+    el.textContent=fmt?fmt(val):val.toFixed(2);
+    el.style.color=col;
+    bar.style.width=Math.min(val*100,100)+'%';
+    bar.style.background=col;
+  };
+
+  sv('ad', s.accuracy_drift||0,       gc(s.accuracy_drift||0));
+  sv('pe', s.entropy||0,              'var(--blue)');
+  sv('cv', s.confidence_variance||0,  'var(--blue)');
+
+  // training_time
+  const tt = s.training_time||0;
+  document.getElementById('sv-tt').textContent = tt.toFixed(1)+'s';
+  document.getElementById('sv-tt').style.color = tt>10?'var(--amber)':'var(--green)';
+  document.getElementById('sb-tt').style.width = Math.min(tt/20*100,100)+'%';
+  document.getElementById('sb-tt').style.background = tt>10?'var(--amber)':'var(--green)';
+
+  // FIX: latency_spike (was cpu_spike)
+  sv('ls', ls, gc(ls));
+
+  // permission_change
+  document.getElementById('sv-pc').textContent = s.permission_change||0;
+  document.getElementById('sv-pc').style.color = s.permission_change?'var(--red)':'var(--green)';
+  document.getElementById('sb-pc').style.width = ((s.permission_change||0)*100)+'%';
+  document.getElementById('sb-pc').style.background = 'var(--red)';
+
+  // dataset_public
+  document.getElementById('sv-dp').textContent = s.dataset_public||0;
+  document.getElementById('sv-dp').style.color = s.dataset_public?'var(--red)':'var(--green)';
+  document.getElementById('sb-dp').style.width = ((s.dataset_public||0)*100)+'%';
+  document.getElementById('sb-dp').style.background = 'var(--red)';
+
+  // FIX: model_access_count with safe fallback
+  document.getElementById('sv-ma').textContent = Math.round(mac);
+  document.getElementById('sb-ma').style.width = Math.min(mac/300*100,100)+'%';
+  document.getElementById('sb-ma').style.background = mac>100?'var(--red)':'var(--blue)';
+
+  // FIX: error_rate
+  const erColor = er>0.1?'var(--red)':er>0.05?'var(--amber)':'var(--green)';
+  document.getElementById('sv-er').textContent = er.toFixed(3);
+  document.getElementById('sv-er').style.color = erColor;
+  document.getElementById('sb-er').style.width = Math.min(er*100,100)+'%';
+  document.getElementById('sb-er').style.background = erColor;
+
+  // FIX: throttle_count
+  const thColor = th>5?'var(--red)':th>2?'var(--amber)':'var(--blue)';
+  document.getElementById('sv-th').textContent = Math.round(th);
+  document.getElementById('sv-th').style.color = thColor;
+  document.getElementById('sb-th').style.width = Math.min(th*5,100)+'%';
+  document.getElementById('sb-th').style.background = thColor;
+
+  // top metric cards
+  document.getElementById('m-acc').textContent  = (94.2-(s.accuracy_drift||0)*30).toFixed(1)+'%';
+  document.getElementById('m-drift').textContent = ((s.accuracy_drift||0)*100).toFixed(1)+'%';
+  document.getElementById('m-entr').textContent  = (s.entropy||0).toFixed(2);
+  document.getElementById('m-var').textContent   = (s.confidence_variance||0).toFixed(4);
+  // FIX: latency_spike drives the "Latency Spike" card
+  document.getElementById('m-cpu').textContent   = Math.round(ls*100)+'%';
+  document.getElementById('m-tt').textContent    = tt.toFixed(1)+'s';
+  document.getElementById('m-sec').textContent   = (s.permission_change||0)+(s.dataset_public||0);
+  document.getElementById('m-perm').textContent  = s.permission_change?'Detected':'None';
+}
+
+function updateRiskUI(result){
+  if(!result||result.risk_score===undefined) return;
+  const score=result.risk_score;
+  const rb=document.getElementById('risk-big');
+  const rd=document.getElementById('risk-decision');
+  const rf=document.getElementById('risk-fill');
+  rb.textContent=score.toFixed(2);
+  rf.style.width=(score*100).toFixed(0)+'%';
+  if(score<0.35){rb.style.color='var(--green)';rf.style.background='var(--green)';rd.className='decision-badge d-deploy';rd.textContent='✓ DEPLOY';}
+  else if(score<0.65){rb.style.color='var(--amber)';rf.style.background='var(--amber)';rd.className='decision-badge d-review';rd.textContent='⚠ MANUAL REVIEW';}
+  else{rb.style.color='var(--red)';rf.style.background='var(--red)';rd.className='decision-badge d-block';rd.textContent='✕ BLOCK';}
+  const el=document.getElementById('explain-list');
+  if(result.explanation&&result.explanation.length){
+    el.innerHTML=result.explanation.map(e=>`<div class="explain-item ${e.includes('normal')?'ok':'bad'}">${e}</div>`).join('');
+  } else {el.innerHTML='';}
+}
+
+function animateProg(cb){
+  const bar=document.getElementById('prog');
+  let w=0;bar.style.width='0%';
+  const step=()=>{w+=3;bar.style.width=w+'%';if(w<100)requestAnimationFrame(step);else{bar.style.width='0%';cb&&cb();}};
+  requestAnimationFrame(step);
+}
+
+async function fetchMonitor(){
+  try{
+    const r=await fetch(`${API}/api/monitor`);
+    const d=await r.json();
+    if(d.status==='ok') updateMonitorUI(d.metrics);
+  }catch(e){}
+}
+
+// FIX: updateMonitorUI — latency_ms from latency_spike, throttle replaces CPU,
+//      rollback trigger uses error_rate > 0.1 || anomaly_score > 0.6
+function updateMonitorUI(m){
+  const er   = m.error_rate    || 0;
+  const lat  = m.latency_ms    || 0;
+  const th   = m.throttle_count|| 0;
+  const anom = m.anomaly_score || 0;
+
+  const ec = er   > 0.1  ? 'var(--red)' : er > 0.05 ? 'var(--amber)' : 'var(--green)';
+  const lc = lat  > 300  ? 'var(--red)' : lat > 150  ? 'var(--amber)' : 'var(--blue)';
+  const tc = th   > 5    ? 'var(--red)' : th  > 2    ? 'var(--amber)' : 'var(--amber)';
+  const ac = anom > 0.5  ? 'var(--red)' : anom > 0.2 ? 'var(--amber)' : 'var(--green)';
+
+  document.getElementById('mon-err').style.width = Math.min(er*100,100)+'%';
+  document.getElementById('mon-err').style.background = ec;
+  document.getElementById('mon-err-v').textContent = (er*100).toFixed(1)+'%';
+  document.getElementById('mon-err-v').style.color = ec;
+
+  document.getElementById('mon-lat').style.width = Math.min(lat/5,100)+'%';
+  document.getElementById('mon-lat').style.background = lc;
+  document.getElementById('mon-lat-v').textContent = Math.round(lat)+'ms';
+  document.getElementById('mon-lat-v').style.color = lc;
+
+  // FIX: "Throttle" row (was CPU)
+  document.getElementById('mon-cpu2').style.width = Math.min(th*10,100)+'%';
+  document.getElementById('mon-cpu2').style.background = tc;
+  document.getElementById('mon-cpu2-v').textContent = Math.round(th);
+  document.getElementById('mon-cpu2-v').style.color = tc;
+
+  document.getElementById('mon-anom').style.width = Math.min(anom*100,100)+'%';
+  document.getElementById('mon-anom').style.background = ac;
+  document.getElementById('mon-anom-v').textContent = anom.toFixed(2);
+  document.getElementById('mon-anom-v').style.color = ac;
+
+  // FIX: rollback trigger — error_rate > 0.1 || anomaly_score > 0.6
+  if(er > 0.1 || anom > 0.6){
+    document.getElementById('cstatus').textContent='⚠ Anomaly — automatic rollback initiated';
+    document.getElementById('cstatus').style.color='var(--red)';
+    document.getElementById('c-new').className='cbox idle';
+    addLog('High error/anomaly — rollback triggered','r');
+    clearInterval(monTimer);monTimer=null;
+    fetch(`${API}/api/rollback`,{method:'POST'});
+  }
+}
+
+async function fetchAndShowRealtime(){
+  try{
+    addLog('Fetching live signals from AWS...','b');
+    const r=await fetch(`${API}/api/signals/realtime`);
+    const d=await r.json();
+    if(d.status==='ok'){currentSignals={...d.signals};updateSignalUI(currentSignals);addLog('Real-time signals loaded from AWS + ML model','b');}
+    else{toast('Signal fetch error: '+d.message);}
+  }catch(e){toast('Cannot reach backend: '+e.message);}
+}
+
+async function callRiskAPI(signals){
+  const body = mode==='sim' ? {signals} : {};
+  const r=await fetch(`${API}/api/risk/assess`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  return await r.json();
+}
+
+async function callDeploy(risk_score){
+  const r=await fetch(`${API}/api/deploy/canary`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({risk_score})});
+  return await r.json();
+}
+
+async function runAssessment(){
+  const btn=document.getElementById('run-btn');
+  if(btn.classList.contains('running'))return;
+  btn.className='run-btn running';btn.textContent='Analyzing signals...';
+  try{
+    if(mode==='rt'){
+      const sr=await fetch(`${API}/api/signals/realtime`);
+      const sd=await sr.json();
+      if(sd.status==='ok'){currentSignals={...sd.signals};updateSignalUI(currentSignals);}
+    }
+    addLog(mode==='rt'?'Real-time signals fetched from AWS + ML model':'Running risk model on simulation signals...','b');
+    animateProg(async()=>{
+      try{
+        const signalsToSend = mode==='sim' ? {...manualSignals} : {};
+        const d=await callRiskAPI(signalsToSend);
+        if(d.signals){currentSignals={...d.signals};updateSignalUI(currentSignals);}
+        updateRiskUI(d);
+        const score=d.risk_score;
+        addLog(`Risk score: ${score.toFixed(2)} — ${d.decision}`,score<.35?'g':score<.65?'a':'r');
+        if(score<0.35){
+          const dep=await callDeploy(score);
+          addLog(dep.message||'Canary deployment started','g');
+          btn.className='run-btn done';btn.textContent='✓ Deployment Approved';
+          document.getElementById('c-new').className='cbox new';
+          document.getElementById('cstatus').textContent='Canary active — monitoring live metrics';
+          document.getElementById('cstatus').style.color='var(--green)';
+          if(monTimer)clearInterval(monTimer);
+          monTimer=setInterval(fetchMonitor,3000);
+        } else if(score<0.65){
+          btn.className='run-btn idle';btn.textContent='Run Deployment Check';
+          document.getElementById('cstatus').textContent='Deployment paused — manual review required';
+          document.getElementById('cstatus').style.color='var(--amber)';
+        } else {
+          btn.className='run-btn blocked';btn.textContent='✕ Deployment Blocked';
+          addLog('Pipeline halted. Security incident raised.','r');
+          document.getElementById('cstatus').textContent='Blocked — security incident raised';
+          document.getElementById('cstatus').style.color='var(--red)';
+        }
+        setTimeout(()=>{if(btn.classList.contains('done')||btn.classList.contains('blocked')){btn.className='run-btn idle';btn.textContent='Run Deployment Check';}},4000);
+      }catch(e){btn.className='run-btn idle';btn.textContent='Run Deployment Check';toast('Risk API error: '+e.message);}
+    });
+  }catch(e){btn.className='run-btn idle';btn.textContent='Run Deployment Check';toast('Error: '+e.message);}
+}
+
+function applyScenario(){
+  const key=document.getElementById('scenario-sel').value;
+  const sc=SCENARIOS[key];
+  currentSignals={...sc.s};
+  updateSignalUI(currentSignals);
+  document.getElementById('sdesc').textContent=sc.d;
+}
+
+async function runScenario(){
+  const btn=document.getElementById('s-run-btn');
+  btn.className='run-btn running';btn.textContent='Simulating...';
+  try{
+    const d=await callRiskAPI(currentSignals);
+    updateRiskUI(d);
+    const score=d.risk_score;
+    addLog(`Scenario risk: ${score.toFixed(2)} — ${d.decision}`,score<.35?'g':score<.65?'a':'r');
+  }catch(e){toast('Error: '+e.message);}
+  btn.className='run-btn idle';btn.textContent='Simulate Scenario';
+}
+
+// FIX: ls → latency_spike correctly mapped
+function slUpdate(key,val){
+  const v=parseFloat(val);
+  const dp=(k)=>k==='pc'||k==='dp'?0:k==='ma'?0:2;
+  document.getElementById('sl-'+key).textContent=v.toFixed(dp(key));
+  const map={
+    acc:'accuracy',
+    ad:'accuracy_drift',
+    cv:'confidence_variance',
+    pe:'entropy',
+    tt:'training_time',
+    ls:'latency_spike',        // FIX: was broken, now correctly maps to latency_spike
+    pc:'permission_change',
+    dp:'dataset_public'
+  };
+  manualSignals[map[key]]=v;
+  currentSignals={...manualSignals};
+  updateSignalUI(currentSignals);
+}
+
+async function runManual(){
+  try{
+    const d=await callRiskAPI(currentSignals);
+    updateRiskUI(d);
+    addLog(`Manual risk: ${d.risk_score.toFixed(2)} — ${d.decision}`,d.risk_score<.35?'g':d.risk_score<.65?'a':'r');
+  }catch(e){toast('Error: '+e.message);}
+}
+
+async function checkBackend(){
+  try{
+    const r=await fetch(`/api/risk/assess`,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({signals:{accuracy:.92,accuracy_drift:.03,confidence_variance:.08,entropy:.42,training_time:4.2,latency_spike:.18,permission_change:0,dataset_public:0}})
+    });
+    const d=await r.json();
+    if(d.risk_score!==undefined){
+      document.getElementById('api-status').textContent='backend: connected ✓';
+      document.getElementById('api-status').style.color='var(--green)';
+    }
+  }catch(e){
+    document.getElementById('api-status').textContent='backend: offline ✗';
+    document.getElementById('api-status').style.color='var(--red)';
+  }
+}
+
+applyScenario();
+updateSignalUI(currentSignals);
+checkBackend();
+// Page load pe real signals fetch karo
+// taaki dashboard slider defaults se nahi, actual values se start ho
+async function loadRealSignals() {
+    try {
+        const r = await fetch('/api/signals/realtime');
+        const d = await r.json();
+        if (d.status === 'ok') {
+            currentSignals = {...d.signals};
+            manualSignals  = {...d.signals};  // slider defaults override
+            updateSignalUI(currentSignals);
+        }
+    } catch(e) {}
+}
+loadRealSignals();  // ← yeh add karo
+fetchAndShowRealtime(); // ← yeh add karo
+</script>
+</body>
+</html>
+
+
+
+#2
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DevSecMLOps Dashboard</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=DM+Sans:wght@300;400;500;600;700&display=swap');
+
+:root {
+  --bg: #0a0d14;
+  --panel: #0f1521;
+  --panel2: #141a28;
+  --panel3: #19202f;
+  --border: rgba(255,255,255,0.07);
+  --border2: rgba(255,255,255,0.13);
+  --green: #00e5a0;
+  --gdim: rgba(0,229,160,0.10);
+  --amber: #f5a623;
+  --adim: rgba(245,166,35,0.10);
+  --red: #ff4d4d;
+  --rdim: rgba(255,77,77,0.10);
+  --blue: #4a9eff;
+  --bdim: rgba(74,158,255,0.10);
+  --text: #c8cdd8;
+  --dim: #3d4657;
+  --mid: #6b7a96;
+  --mono: 'JetBrains Mono', monospace;
+  --sans: 'DM Sans', sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  font-family: var(--sans);
+  background: var(--bg);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+}
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--dim); border-radius: 4px; }
+
+/* ── HEADER ── */
+header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 11px 22px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  flex-shrink: 0;
+}
+.logo { display: flex; align-items: center; gap: 11px; }
+.logo-mark {
+  width: 32px; height: 32px;
+  background: linear-gradient(135deg, var(--green), var(--blue));
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px; font-weight: 700; color: #000; font-family: var(--mono);
+  flex-shrink: 0;
+}
+.logo-title { font-size: 14px; font-weight: 600; color: #fff; }
+.logo-sub   { font-size: 9px; color: var(--mid); font-family: var(--mono); letter-spacing: .08em; margin-top: 2px; }
+.header-right { display: flex; align-items: center; gap: 12px; }
+#api-status   { font-size: 11px; font-family: var(--mono); color: var(--mid); }
+.mode-toggle  { display: flex; background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.mode-btn     { padding: 6px 18px; font-size: 12px; font-family: var(--sans); font-weight: 500; border: none; cursor: pointer; background: transparent; color: var(--mid); transition: all .2s; }
+.mode-btn.active { background: var(--bdim); color: var(--blue); }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); transition: all .3s; }
+.live-dot.on { background: var(--green); box-shadow: 0 0 8px var(--green); animation: pdot 2s ease-in-out infinite; }
+@keyframes pdot { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+/* ── METRIC STRIP ── */
+.metrics-row {
+  display: grid; grid-template-columns: repeat(4,1fr);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.mc { padding: 16px 22px; border-right: 1px solid var(--border); position: relative; overflow: hidden; }
+.mc:last-child { border-right: none; }
+.mc::after { content:''; position:absolute; top:0; left:0; right:0; height:2px; }
+.mc.g::after{background:var(--green)} .mc.b::after{background:var(--blue)}
+.mc.a::after{background:var(--amber)} .mc.r::after{background:var(--red)}
+.mc-label { font-size:9px; font-family:var(--mono); color:var(--mid); letter-spacing:.1em; text-transform:uppercase; margin-bottom:5px; }
+.mc-val   { font-size:30px; font-weight:700; font-family:var(--mono); line-height:1; }
+.mc-val.g{color:var(--green)} .mc-val.b{color:var(--blue)} .mc-val.a{color:var(--amber)} .mc-val.r{color:var(--red)}
+.mc-sub   { font-size:11px; color:var(--mid); margin-top:5px; }
+
+/* ── 3-COL GRID ── */
+.main-grid {
+  display: grid;
+  grid-template-columns: 340px 1fr 310px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.col-left, .col-mid, .col-right {
+  overflow-y: auto;
+  padding: 18px;
+  display: flex; flex-direction: column; gap: 14px;
+}
+.col-left  { border-right: 1px solid var(--border); }
+.col-right { border-left:  1px solid var(--border); }
+
+/* ── PANEL ── */
+.panel { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:15px; }
+.ptitle {
+  font-size:9px; font-weight:600; letter-spacing:.12em; text-transform:uppercase;
+  color:var(--mid); margin-bottom:13px; font-family:var(--mono);
+  display:flex; align-items:center; gap:7px;
+}
+.ptitle-dot { width:6px; height:6px; border-radius:50%; flex-shrink:0; }
+
+/* ── DEPLOYMENT TREND ── */
+.trend-grid { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+.trend-card { background:var(--panel2); border:1px solid var(--border); border-radius:8px; padding:11px 13px; }
+.tcard-label { font-size:9px; font-family:var(--mono); color:var(--mid); letter-spacing:.08em; text-transform:uppercase; margin-bottom:5px; }
+.tcard-val   { font-size:22px; font-weight:700; font-family:var(--mono); line-height:1; }
+.tcard-val.g{color:var(--green)} .tcard-val.b{color:var(--blue)} .tcard-val.a{color:var(--amber)} .tcard-val.r{color:var(--red)}
+.tcard-sub   { font-size:10px; color:var(--mid); margin-top:4px; }
+.trend-dots  { display:flex; gap:3px; margin-top:8px; flex-wrap:wrap; }
+.trend-dot   { width:15px; height:5px; border-radius:3px; background:var(--dim); transition:background .3s; }
+.trend-dot.g{background:var(--green)} .trend-dot.a{background:var(--amber)} .trend-dot.r{background:var(--red)}
+.outcomes-big { font-size:34px; font-weight:700; font-family:var(--mono); color:var(--text); line-height:1; }
+.outcomes-unit{ font-size:13px; color:var(--mid); font-family:var(--mono); }
+.obadges { display:flex; gap:5px; margin-top:8px; flex-wrap:wrap; }
+.obadge  { font-size:9px; font-family:var(--mono); font-weight:600; padding:2px 9px; border-radius:10px; }
+.obadge.g{background:var(--gdim);color:var(--green)} .obadge.a{background:var(--adim);color:var(--amber)} .obadge.r{background:var(--rdim);color:var(--red)}
+
+/* ── SIGNAL MATRIX ── */
+.sig-grid { display:grid; grid-template-columns:1fr 1fr; gap:7px; }
+.sig-section-label {
+  grid-column:1/3; font-size:8px; font-family:var(--mono); color:var(--dim);
+  letter-spacing:.12em; text-transform:uppercase; margin:4px 0 2px;
+  display:flex; align-items:center; gap:6px;
+}
+.sig-section-label::after { content:''; flex:1; height:1px; background:var(--border); }
+.sig-row { background:var(--panel2); border:1px solid var(--border); border-radius:7px; padding:8px 10px; display:flex; flex-direction:column; gap:5px; transition:border-color .2s; }
+.sig-row:hover { border-color:var(--border2); }
+.sig-top  { display:flex; justify-content:space-between; align-items:center; }
+.sig-name { font-size:9px; font-family:var(--mono); color:var(--mid); }
+.sig-val  { font-size:11px; font-weight:700; font-family:var(--mono); }
+.bar-bg   { height:3px; background:rgba(255,255,255,.05); border-radius:2px; }
+.bar      { height:3px; border-radius:2px; transition:width .6s cubic-bezier(.4,0,.2,1),background .4s; }
+
+/* ── CANARY / MONITOR ── */
+.canary-row { display:flex; align-items:center; gap:10px; margin-bottom:12px; }
+.cbox { flex:1; text-align:center; padding:13px 8px; border-radius:8px; font-size:11px; font-family:var(--mono); border:1px solid var(--border); line-height:1.6; transition:all .3s; }
+.cbox.active{border-color:rgba(0,229,160,.35);background:var(--gdim);color:var(--green)}
+.cbox.new{border-color:rgba(74,158,255,.35);background:var(--bdim);color:var(--blue)}
+.cbox.idle{color:var(--dim)}
+.carr { color:var(--dim); font-size:18px; }
+.cstatus { font-size:10px; font-family:var(--mono); color:var(--dim); text-align:center; margin-bottom:14px; transition:color .3s; }
+.mon-rows { display:flex; flex-direction:column; gap:9px; }
+.mon-row  { display:flex; align-items:center; gap:10px; }
+.mon-lbl  { font-size:10px; font-family:var(--mono); color:var(--mid); min-width:96px; }
+.mon-track{ flex:1; height:4px; background:rgba(255,255,255,.05); border-radius:3px; overflow:hidden; }
+.mon-fill { height:100%; border-radius:3px; transition:width .7s ease,background .4s; }
+.mon-v    { font-size:11px; font-family:var(--mono); min-width:50px; text-align:right; font-weight:600; }
+
+/* ── HISTORY TABLE ── */
+.history-table { width:100%; border-collapse:collapse; }
+.history-table th { font-size:9px; font-family:var(--mono); color:var(--dim); letter-spacing:.1em; text-transform:uppercase; padding:0 10px 10px; text-align:left; font-weight:500; }
+.history-table td { font-size:10px; font-family:var(--mono); color:var(--text); padding:8px 10px; border-top:1px solid var(--border); }
+.history-table tr:hover td { background:var(--panel2); }
+.history-empty { font-size:11px; font-family:var(--mono); color:var(--dim); text-align:center; padding:22px 0; }
+.hist-badge { font-size:9px; padding:2px 8px; border-radius:10px; font-weight:600; font-family:var(--mono); }
+.hist-g{background:var(--gdim);color:var(--green)} .hist-a{background:var(--adim);color:var(--amber)} .hist-r{background:var(--rdim);color:var(--red)}
+
+/* ── RISK ENGINE ── */
+.tabs { display:flex; gap:2px; background:var(--panel2); border-radius:8px; padding:3px; margin-bottom:14px; }
+.tab-btn { flex:1; padding:6px; font-size:11px; font-family:var(--sans); font-weight:500; border:none; background:transparent; color:var(--dim); border-radius:6px; cursor:pointer; transition:all .2s; }
+.tab-btn.active { background:var(--panel3); color:var(--text); }
+.tab-content{ display:none; } .tab-content.active{ display:block; }
+.gauge-wrap { display:flex; flex-direction:column; align-items:center; padding:10px 0 14px; }
+.risk-label { font-size:9px; font-family:var(--mono); color:var(--mid); text-transform:uppercase; letter-spacing:.1em; }
+.risk-big   { font-size:56px; font-weight:700; font-family:var(--mono); margin:4px 0; transition:color .4s; line-height:1; }
+.decision-badge { display:inline-flex; align-items:center; gap:6px; padding:5px 18px; border-radius:20px; font-size:11px; font-weight:600; font-family:var(--mono); letter-spacing:.05em; margin:8px 0 12px; transition:all .3s; }
+.d-deploy{background:var(--gdim);color:var(--green);border:1px solid rgba(0,229,160,.3)}
+.d-review{background:var(--adim);color:var(--amber);border:1px solid rgba(245,166,35,.3)}
+.d-block{background:var(--rdim);color:var(--red);border:1px solid rgba(255,77,77,.3)}
+.risk-track { width:100%; height:6px; background:rgba(255,255,255,.05); border-radius:4px; overflow:hidden; margin-bottom:4px; }
+.risk-fill  { height:100%; border-radius:4px; transition:width .5s ease,background .4s; }
+.risk-legend{ display:flex; justify-content:space-between; font-size:9px; font-family:var(--mono); color:var(--dim); margin-bottom:12px; width:100%; }
+/* breakdown */
+.bk-title { font-size:9px; font-family:var(--mono); color:var(--dim); letter-spacing:.1em; text-transform:uppercase; margin:10px 0 8px; }
+.brow      { display:flex; align-items:center; gap:7px; margin-bottom:6px; }
+.brow-name { font-size:9px; font-family:var(--mono); color:var(--mid); min-width:100px; }
+.brow-track{ flex:1; height:3px; background:rgba(255,255,255,.05); border-radius:2px; overflow:hidden; }
+.brow-fill { height:100%; border-radius:2px; transition:width .5s ease,background .4s; }
+.brow-val  { font-size:9px; font-family:var(--mono); min-width:30px; text-align:right; font-weight:600; }
+/* prog / buttons */
+.prog-bar { height:2px; background:var(--blue); width:0; transition:width .08s linear; border-radius:2px; margin-bottom:11px; }
+.run-btn  { width:100%; padding:11px; border-radius:8px; border:none; font-family:var(--sans); font-size:13px; font-weight:600; cursor:pointer; letter-spacing:.02em; transition:all .2s; }
+.run-btn.idle{background:var(--bdim);color:var(--blue);border:1px solid rgba(74,158,255,.3)}
+.run-btn.idle:hover{background:rgba(74,158,255,.18)}
+.run-btn.running{background:var(--adim);color:var(--amber);border:1px solid rgba(245,166,35,.3);cursor:not-allowed}
+.run-btn.done{background:var(--gdim);color:var(--green);border:1px solid rgba(0,229,160,.3)}
+.run-btn.blocked{background:var(--rdim);color:var(--red);border:1px solid rgba(255,77,77,.3)}
+/* explain */
+.explain-list { display:flex; flex-direction:column; gap:4px; margin-top:9px; }
+.explain-item { font-size:9px; font-family:var(--mono); padding:6px 9px; background:var(--panel2); border-radius:5px; border-left:2px solid var(--dim); color:var(--mid); line-height:1.5; }
+.explain-item.bad{border-color:var(--red);color:var(--text)} .explain-item.ok{border-color:var(--green)}
+/* scenario / manual */
+.sel { width:100%; background:var(--panel2); border:1px solid var(--border2); border-radius:7px; padding:8px 10px; color:var(--text); font-family:var(--mono); font-size:11px; margin-bottom:9px; cursor:pointer; appearance:none; outline:none; }
+.sel:focus{border-color:var(--blue)}
+.sdesc { font-size:10px; font-family:var(--mono); color:var(--mid); padding:9px; background:var(--panel2); border-radius:7px; border:1px solid var(--border); line-height:1.6; margin-bottom:11px; }
+.slider-row { display:flex; flex-direction:column; gap:3px; margin-bottom:8px; }
+.slider-head{ display:flex; justify-content:space-between; font-size:9px; font-family:var(--mono); color:var(--mid); }
+input[type=range]{ width:100%; accent-color:var(--blue); height:3px; }
+/* log */
+.log-list { display:flex; flex-direction:column; gap:4px; max-height:200px; overflow-y:auto; }
+.log-item { display:flex; align-items:flex-start; gap:9px; font-size:10px; font-family:var(--mono); padding:7px 9px; border-radius:6px; background:var(--panel2); border:1px solid var(--border); animation:sli .3s ease; }
+@keyframes sli{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+.log-t{color:var(--dim);min-width:56px} .log-m{color:var(--text);flex:1;line-height:1.5}
+.log-b{font-size:9px;padding:1px 7px;border-radius:10px;font-weight:600;white-space:nowrap;align-self:center}
+.lb-g{background:var(--gdim);color:var(--green)} .lb-a{background:var(--adim);color:var(--amber)}
+.lb-r{background:var(--rdim);color:var(--red)}   .lb-b{background:var(--bdim);color:var(--blue)}
+.empty{font-size:10px;font-family:var(--mono);color:var(--dim);text-align:center;padding:18px 0}
+.toast{position:fixed;bottom:18px;right:18px;background:#1a0a0a;border:1px solid var(--red);border-radius:8px;padding:11px 15px;font-size:11px;font-family:var(--mono);color:var(--red);display:none;z-index:999}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-mark">S</div>
+    <div>
+      <div class="logo-title">SecureMLOps Control</div>
+      <div class="logo-sub">DEVSECMLOPS FRAMEWORK — CONNECTED TO AWS</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <span id="api-status">backend: checking...</span>
+    <div class="mode-toggle">
+      <button class="mode-btn active" id="btn-sim" onclick="setMode('sim')">Simulation</button>
+      <button class="mode-btn"        id="btn-rt"  onclick="setMode('rt')">Real-Time</button>
+    </div>
+    <div class="live-dot" id="live-dot"></div>
+  </div>
+</header>
+
+<!-- METRICS STRIP -->
+<div class="metrics-row">
+  <div class="mc g"><div class="mc-label">Model Accuracy</div><div class="mc-val g" id="m-acc">—</div><div class="mc-sub">Drift: <span id="m-drift">—</span></div></div>
+  <div class="mc b"><div class="mc-label">Entropy</div><div class="mc-val b" id="m-entr">—</div><div class="mc-sub">Variance: <span id="m-var">—</span></div></div>
+  <div class="mc a"><div class="mc-label">Latency Spike</div><div class="mc-val a" id="m-cpu">—</div><div class="mc-sub">Train time: <span id="m-tt">—</span></div></div>
+  <div class="mc r"><div class="mc-label">Security Flags</div><div class="mc-val r" id="m-sec">—</div><div class="mc-sub">IAM: <span id="m-perm">—</span></div></div>
+</div>
+
+<!-- 3-COLUMN GRID -->
+<div class="main-grid">
+
+  <!-- ══ LEFT COL ══ -->
+  <div class="col-left">
+
+    <!-- Deployment Trend -->
+    <div class="panel">
+      <div class="ptitle">
+        <span class="ptitle-dot" style="background:var(--blue)"></span>
+        Deployment Trend — Last <span id="trend-run-count" style="color:var(--text);margin:0 3px">0</span> Runs
+      </div>
+      <div class="trend-grid">
+        <div class="trend-card">
+          <div class="tcard-label">Avg Risk Score</div>
+          <div class="tcard-val g" id="trend-avg">—</div>
+          <div class="tcard-sub">min <span id="trend-min">—</span> — max <span id="trend-max">—</span></div>
+          <div class="trend-dots" id="trend-dots"></div>
+        </div>
+        <div class="trend-card">
+          <div class="tcard-label">Model Accuracy</div>
+          <div class="tcard-val b" id="trend-acc">—</div>
+          <div class="tcard-sub" id="trend-acc-status">—</div>
+          <div class="trend-dots" id="trend-acc-dots"></div>
+        </div>
+        <div class="trend-card">
+          <div class="tcard-label">Error Rate</div>
+          <div class="tcard-val a" id="trend-err">0.000</div>
+          <div class="tcard-sub">Lambda errors/invocations</div>
+        </div>
+        <div class="trend-card">
+          <div class="tcard-label">Outcomes</div>
+          <div>
+            <span class="outcomes-big" id="outcomes-n">0</span>
+            <span class="outcomes-unit">runs</span>
+          </div>
+          <div class="obadges">
+            <span class="obadge g" id="ob-d">0 deploy</span>
+            <span class="obadge a" id="ob-r">0 review</span>
+            <span class="obadge r" id="ob-b">0 block</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Input Signal Matrix -->
+    <div class="panel">
+      <div class="ptitle"><span class="ptitle-dot" style="background:var(--blue)"></span>Input Signal Matrix</div>
+      <div class="sig-grid">
+        <div class="sig-section-label">ML Behaviour</div>
+        <div class="sig-row"><div class="sig-top"><span class="sig-name">accuracy_drift</span><span class="sig-val" id="sv-ad">—</span></div><div class="bar-bg"><div class="bar" id="sb-ad"></div></div></div>
+        <div class="sig-row"><div class="sig-top"><span class="sig-name">entropy</span><span class="sig-val" id="sv-pe">—</span></div><div class="bar-bg"><div class="bar" id="sb-pe"></div></div></div>
+        <div class="sig-row"><div class="sig-top"><span class="sig-name">conf_variance</span><span class="sig-val" id="sv-cv">—</span></div><div class="bar-bg"><div class="bar" id="sb-cv"></div></div></div>
+        <div class="sig-row"><div class="sig-top"><span class="sig-name">training_time</span><span class="sig-val" id="sv-tt">—</span></div><div class="bar-bg"><div class="bar" id="sb-tt"></div></div></div>
+        <div class="sig-section-label">Cloud Security &amp; Runtime</div>
+        <div class="sig-row"><div class="sig-top"><span class="sig-name">latency_spike</span><span class="sig-val" id="sv-ls">—</span></div><div class="bar-bg"><div class="bar" id="sb-ls"></div></div></div>
+        <div class="sig-row"><div class="sig-top"><span class="sig-name">perm_change</span><span class="sig-val" id="sv-pc">—</span></div><div class="bar-bg"><div class="bar" id="sb-pc"></div></div></div>
+        <div class="sig-row"><div class="sig-top"><span class="sig-name">dataset_public</span><span class="sig-val" id="sv-dp">—</span></div><div class="bar-bg"><div class="bar" id="sb-dp"></div></div></div>
+        <div class="sig-row"><div class="sig-top"><span class="sig-name">model_access</span><span class="sig-val" id="sv-ma">—</span></div><div class="bar-bg"><div class="bar" id="sb-ma"></div></div></div>
+        <div class="sig-row"><div class="sig-top"><span class="sig-name">error_rate</span><span class="sig-val" id="sv-er">—</span></div><div class="bar-bg"><div class="bar" id="sb-er"></div></div></div>
+        <div class="sig-row"><div class="sig-top"><span class="sig-name">throttle_count</span><span class="sig-val" id="sv-th">—</span></div><div class="bar-bg"><div class="bar" id="sb-th"></div></div></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ══ MIDDLE COL ══ -->
+  <div class="col-mid">
+
+    <!-- Live Monitoring -->
+    <div class="panel">
+      <div class="ptitle"><span class="ptitle-dot" style="background:var(--green)"></span>Live Monitoring — Canary</div>
+      <div class="canary-row">
+        <div class="cbox active" id="c-prod">STABLE v1.4<br><span style="font-size:9px;opacity:.7">90% traffic</span></div>
+        <div class="carr">→</div>
+        <div class="cbox idle" id="c-new">CANARY v1.5<br><span style="font-size:9px;opacity:.7">10% traffic</span></div>
+      </div>
+      <div class="cstatus" id="cstatus">Awaiting deployment approval</div>
+      <div class="mon-rows">
+        <div class="mon-row"><span class="mon-lbl">Error rate</span><div class="mon-track"><div class="mon-fill" id="mon-err" style="width:0%"></div></div><span class="mon-v" id="mon-err-v" style="color:var(--mid)">—</span></div>
+        <div class="mon-row"><span class="mon-lbl">Latency</span><div class="mon-track"><div class="mon-fill" id="mon-lat" style="width:0%"></div></div><span class="mon-v" id="mon-lat-v" style="color:var(--mid)">—</span></div>
+        <div class="mon-row"><span class="mon-lbl">Throttle</span><div class="mon-track"><div class="mon-fill" id="mon-cpu2" style="width:0%"></div></div><span class="mon-v" id="mon-cpu2-v" style="color:var(--mid)">—</span></div>
+        <div class="mon-row"><span class="mon-lbl">Anomaly score</span><div class="mon-track"><div class="mon-fill" id="mon-anom" style="width:0%"></div></div><span class="mon-v" id="mon-anom-v" style="color:var(--mid)">—</span></div>
+      </div>
+    </div>
+
+    <!-- Deployment History -->
+    <div class="panel" style="flex:1;min-height:0">
+      <div class="ptitle"><span class="ptitle-dot" style="background:var(--dim)"></span>Deployment History</div>
+      <div id="history-wrap" style="overflow-y:auto;max-height:calc(100% - 30px)">
+        <div class="history-empty">No deployments yet</div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ══ RIGHT COL ══ -->
+  <div class="col-right">
+
+    <!-- Risk Engine -->
+    <div class="panel">
+      <div class="ptitle"><span class="ptitle-dot" style="background:var(--amber)"></span>Risk Engine</div>
+      <div class="tabs">
+        <button class="tab-btn active" onclick="setTab('assess')"   id="t-assess">Assess</button>
+        <button class="tab-btn"        onclick="setTab('scenario')" id="t-scenario">Scenarios</button>
+        <button class="tab-btn"        onclick="setTab('manual')"   id="t-manual">Manual</button>
+      </div>
+
+      <!-- ASSESS -->
+      <div class="tab-content active" id="tc-assess">
+        <div class="gauge-wrap">
+          <div class="risk-label">Risk Score</div>
+          <div class="risk-big" id="risk-big" style="color:var(--green)">—</div>
+          <div class="decision-badge d-deploy" id="risk-decision">Awaiting</div>
+          <div style="width:100%">
+            <div class="risk-track"><div class="risk-fill" id="risk-fill" style="width:0%;background:var(--green)"></div></div>
+            <div class="risk-legend"><span>0.0</span><span style="color:var(--amber)">0.35</span><span style="color:var(--red)">0.65</span><span>1.0</span></div>
+          </div>
+        </div>
+        <div class="bk-title">Score Breakdown</div>
+        <div class="brow"><span class="brow-name">ML Drift</span><div class="brow-track"><div class="brow-fill" id="bk-drift" style="width:0%"></div></div><span class="brow-val" id="bv-drift" style="color:var(--mid)">—</span></div>
+        <div class="brow"><span class="brow-name">Security</span><div class="brow-track"><div class="brow-fill" id="bk-sec"   style="width:0%"></div></div><span class="brow-val" id="bv-sec"   style="color:var(--mid)">—</span></div>
+        <div class="brow"><span class="brow-name">Infrastructure</span><div class="brow-track"><div class="brow-fill" id="bk-infra" style="width:0%"></div></div><span class="brow-val" id="bv-infra" style="color:var(--mid)">—</span></div>
+        <div class="brow"><span class="brow-name">Runtime</span><div class="brow-track"><div class="brow-fill" id="bk-run"   style="width:0%"></div></div><span class="brow-val" id="bv-run"   style="color:var(--mid)">—</span></div>
+        <div id="explain-list" class="explain-list"></div>
+        <div style="height:12px"></div>
+        <div class="prog-bar" id="prog"></div>
+        <button class="run-btn idle" id="run-btn" onclick="runAssessment()">Run Deployment Check</button>
+      </div>
+
+      <!-- SCENARIOS -->
+      <div class="tab-content" id="tc-scenario">
+        <div style="font-size:9px;font-family:var(--mono);color:var(--dim);margin-bottom:8px">Select attack scenario</div>
+        <select class="sel" id="scenario-sel" onchange="applyScenario()">
+          <option value="normal">Normal deployment</option>
+          <option value="drift">Drift attack</option>
+          <option value="poison">Data poisoning</option>
+          <option value="infra">Infrastructure compromise</option>
+          <option value="combined">Combined attack</option>
+        </select>
+        <div class="sdesc" id="sdesc">All signals within normal thresholds.</div>
+        <button class="run-btn idle" id="s-run-btn" onclick="runScenario()">Simulate Scenario</button>
+      </div>
+
+      <!-- MANUAL -->
+      <div class="tab-content" id="tc-manual">
+        <div class="slider-row"><div class="slider-head"><span>accuracy</span><span id="sl-acc">0.92</span></div><input type="range" min="0" max="1" step="0.01" value="0.92" oninput="slUpdate('acc',this.value)"></div>
+        <div class="slider-row"><div class="slider-head"><span>accuracy_drift</span><span id="sl-ad">0.03</span></div><input type="range" min="0" max="1" step="0.01" value="0.03" oninput="slUpdate('ad',this.value)"></div>
+        <div class="slider-row"><div class="slider-head"><span>confidence_variance</span><span id="sl-cv">0.08</span></div><input type="range" min="0" max="1" step="0.01" value="0.08" oninput="slUpdate('cv',this.value)"></div>
+        <div class="slider-row"><div class="slider-head"><span>entropy</span><span id="sl-pe">0.42</span></div><input type="range" min="0" max="1" step="0.01" value="0.42" oninput="slUpdate('pe',this.value)"></div>
+        <div class="slider-row"><div class="slider-head"><span>training_time</span><span id="sl-tt">4.2</span></div><input type="range" min="0" max="20" step="0.1" value="4.2" oninput="slUpdate('tt',this.value)"></div>
+        <div class="slider-row"><div class="slider-head"><span>latency_spike</span><span id="sl-ls">0.18</span></div><input type="range" min="0" max="1" step="0.01" value="0.18" oninput="slUpdate('ls',this.value)"></div>
+        <div class="slider-row"><div class="slider-head"><span>permission_change</span><span id="sl-pc">0</span></div><input type="range" min="0" max="1" step="1" value="0" oninput="slUpdate('pc',this.value)"></div>
+        <div class="slider-row"><div class="slider-head"><span>dataset_public</span><span id="sl-dp">0</span></div><input type="range" min="0" max="1" step="1" value="0" oninput="slUpdate('dp',this.value)"></div>
+        <div style="height:10px"></div>
+        <button class="run-btn idle" onclick="runManual()">Calculate Risk</button>
+      </div>
+    </div>
+
+    <!-- Event Log -->
+    <div class="panel">
+      <div class="ptitle"><span class="ptitle-dot" style="background:var(--dim)"></span>Event Log</div>
+      <div class="log-list" id="log-list"><div class="empty">No events yet — run a deployment check</div></div>
+    </div>
+
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ═══════════ ALL ORIGINAL LOGIC — UNCHANGED ═══════════ */
+const API = '';
+let mode = 'sim';
+let monTimer = null;
+let logEntries = [];
+
+let currentSignals = {
+  accuracy:.92, accuracy_drift:.03, confidence_variance:.08,
+  entropy:.42, training_time:4.2, latency_spike:.18,
+  permission_change:0, dataset_public:0, model_access_count:0,
+  error_rate:0, throttle_count:0
+};
+let manualSignals = {...currentSignals};
+
+const SCENARIOS = {
+  normal:  {s:{accuracy:.92,accuracy_drift:.03,confidence_variance:.08,entropy:.42,training_time:4.2,latency_spike:.18,permission_change:0,dataset_public:0,model_access_count:0,error_rate:0,throttle_count:0},d:"All signals within normal thresholds. Deployment expected to be approved."},
+  drift:   {s:{accuracy:.71,accuracy_drift:.31,confidence_variance:.44,entropy:.78,training_time:9.8,latency_spike:.35,permission_change:0,dataset_public:0,model_access_count:18,error_rate:0.02,throttle_count:1},d:"Accuracy drift and entropy elevated — possible distribution shift."},
+  poison:  {s:{accuracy:.58,accuracy_drift:.67,confidence_variance:.72,entropy:.89,training_time:6.1,latency_spike:.42,permission_change:0,dataset_public:1,model_access_count:88,error_rate:0.05,throttle_count:2},d:"Dataset exposed publicly. Likely data poisoning."},
+  infra:   {s:{accuracy:.88,accuracy_drift:.12,confidence_variance:.19,entropy:.55,training_time:5.3,latency_spike:.88,permission_change:1,dataset_public:0,model_access_count:145,error_rate:0.12,throttle_count:8},d:"IAM permission change + Latency spike. Infrastructure compromise suspected."},
+  combined:{s:{accuracy:.41,accuracy_drift:.75,confidence_variance:.81,entropy:.92,training_time:14.2,latency_spike:.95,permission_change:1,dataset_public:1,model_access_count:312,error_rate:0.35,throttle_count:20},d:"All attack vectors active. Deployment will be blocked."},
+};
+
+function now(){const d=new Date();return[d.getHours(),d.getMinutes(),d.getSeconds()].map(x=>x.toString().padStart(2,'0')).join(':')}
+function gc(v){return v<.3?'var(--green)':v<.6?'var(--amber)':'var(--red)'}
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.style.display='block';setTimeout(()=>t.style.display='none',4000)}
+
+function addLog(msg,type='b'){
+  const list=document.getElementById('log-list');
+  if(logEntries.length===0)list.innerHTML='';
+  const bmap={g:'lb-g',a:'lb-a',r:'lb-r',b:'lb-b'};
+  const lmap={g:'DEPLOY',a:'REVIEW',r:'BLOCKED',b:'INFO'};
+  const el=document.createElement('div');
+  el.className='log-item';
+  el.innerHTML=`<span class="log-t">${now()}</span><span class="log-m">${msg}</span><span class="log-b ${bmap[type]}">${lmap[type]}</span>`;
+  list.prepend(el);logEntries.unshift(msg);
+  if(list.children.length>15)list.removeChild(list.lastChild);
+}
+
+function setMode(m){
+  mode=m;
+  document.getElementById('btn-sim').classList.toggle('active',m==='sim');
+  document.getElementById('btn-rt').classList.toggle('active',m==='rt');
+  document.getElementById('live-dot').classList.toggle('on',m==='rt');
+  addLog(m==='rt'?'Switched to Real-Time — fetching AWS signals...':'Switched to Simulation mode','b');
+  if(m==='rt')fetchAndShowRealtime();
+}
+
+function setTab(t){
+  ['assess','scenario','manual'].forEach(id=>{
+    document.getElementById('tc-'+id).classList.toggle('active',id===t);
+    document.getElementById('t-'+id).classList.toggle('active',id===t);
+  });
+}
+
+function updateSignalUI(s){
+  const mac=s.model_access_count||0,er=s.error_rate||0,th=s.throttle_count||0,ls=s.latency_spike||0;
+  const sv=(id,val,col)=>{
+    const el=document.getElementById('sv-'+id),bar=document.getElementById('sb-'+id);
+    if(!el||!bar)return;
+    el.textContent=val.toFixed(2);el.style.color=col;
+    bar.style.width=Math.min(val*100,100)+'%';bar.style.background=col;
+  };
+  sv('ad',s.accuracy_drift||0,gc(s.accuracy_drift||0));
+  sv('pe',s.entropy||0,'var(--blue)');
+  sv('cv',s.confidence_variance||0,'var(--blue)');
+  const tt=s.training_time||0;
+  document.getElementById('sv-tt').textContent=tt.toFixed(1)+'s';
+  document.getElementById('sv-tt').style.color=tt>10?'var(--amber)':'var(--green)';
+  document.getElementById('sb-tt').style.width=Math.min(tt/20*100,100)+'%';
+  document.getElementById('sb-tt').style.background=tt>10?'var(--amber)':'var(--green)';
+  sv('ls',ls,gc(ls));
+  document.getElementById('sv-pc').textContent=s.permission_change||0;
+  document.getElementById('sv-pc').style.color=s.permission_change?'var(--red)':'var(--green)';
+  document.getElementById('sb-pc').style.width=((s.permission_change||0)*100)+'%';
+  document.getElementById('sb-pc').style.background='var(--red)';
+  document.getElementById('sv-dp').textContent=s.dataset_public||0;
+  document.getElementById('sv-dp').style.color=s.dataset_public?'var(--red)':'var(--green)';
+  document.getElementById('sb-dp').style.width=((s.dataset_public||0)*100)+'%';
+  document.getElementById('sb-dp').style.background='var(--red)';
+  document.getElementById('sv-ma').textContent=Math.round(mac);
+  document.getElementById('sb-ma').style.width=Math.min(mac/300*100,100)+'%';
+  document.getElementById('sb-ma').style.background=mac>100?'var(--red)':'var(--blue)';
+  const erC=er>0.1?'var(--red)':er>0.05?'var(--amber)':'var(--green)';
+  document.getElementById('sv-er').textContent=er.toFixed(3);document.getElementById('sv-er').style.color=erC;
+  document.getElementById('sb-er').style.width=Math.min(er*100,100)+'%';document.getElementById('sb-er').style.background=erC;
+  const thC=th>5?'var(--red)':th>2?'var(--amber)':'var(--blue)';
+  document.getElementById('sv-th').textContent=Math.round(th);document.getElementById('sv-th').style.color=thC;
+  document.getElementById('sb-th').style.width=Math.min(th*5,100)+'%';document.getElementById('sb-th').style.background=thC;
+  // top cards
+  document.getElementById('m-acc').textContent=(94.2-(s.accuracy_drift||0)*30).toFixed(1)+'%';
+  document.getElementById('m-drift').textContent=((s.accuracy_drift||0)*100).toFixed(1)+'%';
+  document.getElementById('m-entr').textContent=(s.entropy||0).toFixed(2);
+  document.getElementById('m-var').textContent=(s.confidence_variance||0).toFixed(4);
+  document.getElementById('m-cpu').textContent=Math.round(ls*100)+'%';
+  document.getElementById('m-tt').textContent=tt.toFixed(1)+'s';
+  document.getElementById('m-sec').textContent=(s.permission_change||0)+(s.dataset_public||0);
+  document.getElementById('m-perm').textContent=s.permission_change?'Detected':'None';
+  // trend live
+  document.getElementById('trend-err').textContent=er.toFixed(3);
+  document.getElementById('trend-acc').textContent=(94.2-(s.accuracy_drift||0)*30).toFixed(1)+'%';
+}
+
+function updateRiskUI(result){
+  if(!result||result.risk_score===undefined)return;
+  const score=result.risk_score;
+  const rb=document.getElementById('risk-big'),rd=document.getElementById('risk-decision'),rf=document.getElementById('risk-fill');
+  rb.textContent=score.toFixed(2);rf.style.width=(score*100).toFixed(0)+'%';
+  if(score<0.35){rb.style.color='var(--green)';rf.style.background='var(--green)';rd.className='decision-badge d-deploy';rd.textContent='✓ DEPLOY';}
+  else if(score<0.65){rb.style.color='var(--amber)';rf.style.background='var(--amber)';rd.className='decision-badge d-review';rd.textContent='⚠ MANUAL REVIEW';}
+  else{rb.style.color='var(--red)';rf.style.background='var(--red)';rd.className='decision-badge d-block';rd.textContent='✕ BLOCK';}
+  const el=document.getElementById('explain-list');
+  el.innerHTML=result.explanation&&result.explanation.length?result.explanation.map(e=>`<div class="explain-item ${e.includes('normal')?'ok':'bad'}">${e}</div>`).join(''):'';
+  // breakdown
+  const s=currentSignals;
+  const dS=Math.min((s.accuracy_drift||0)*.5+(s.confidence_variance||0)*.3+(s.entropy||0)*.2,1);
+  const sS=Math.min((s.permission_change||0)*.5+(s.dataset_public||0)*.5,1);
+  const iS=Math.min((s.latency_spike||0)*.6+Math.min((s.model_access_count||0)/300,1)*.4,1);
+  const rS=Math.min((s.error_rate||0)*.6+Math.min((s.throttle_count||0)/20,1)*.4,1);
+  [['drift',dS],['sec',sS],['infra',iS],['run',rS]].forEach(([k,v])=>{
+    const c=v<.35?'var(--green)':v<.65?'var(--amber)':'var(--red)';
+    document.getElementById('bk-'+k).style.width=(v*100)+'%';document.getElementById('bk-'+k).style.background=c;
+    document.getElementById('bv-'+k).textContent=v.toFixed(2);document.getElementById('bv-'+k).style.color=c;
+  });
+}
+
+function animateProg(cb){
+  const bar=document.getElementById('prog');let w=0;bar.style.width='0%';
+  const step=()=>{w+=3;bar.style.width=w+'%';if(w<100)requestAnimationFrame(step);else{bar.style.width='0%';cb&&cb();}};
+  requestAnimationFrame(step);
+}
+
+async function fetchMonitor(){
+  try{const r=await fetch(`${API}/api/monitor`);const d=await r.json();if(d.status==='ok')updateMonitorUI(d.metrics);}catch(e){}
+}
+
+function updateMonitorUI(m){
+  const er=m.error_rate||0,lat=m.latency_ms||0,th=m.throttle_count||0,anom=m.anomaly_score||0;
+  const ec=er>.1?'var(--red)':er>.05?'var(--amber)':'var(--green)';
+  const lc=lat>300?'var(--red)':lat>150?'var(--amber)':'var(--blue)';
+  const tc=th>5?'var(--red)':th>2?'var(--amber)':'var(--amber)';
+  const ac=anom>.5?'var(--red)':anom>.2?'var(--amber)':'var(--green)';
+  document.getElementById('mon-err').style.cssText=`width:${Math.min(er*100,100)}%;background:${ec}`;
+  document.getElementById('mon-err-v').textContent=(er*100).toFixed(1)+'%';document.getElementById('mon-err-v').style.color=ec;
+  document.getElementById('mon-lat').style.cssText=`width:${Math.min(lat/5,100)}%;background:${lc}`;
+  document.getElementById('mon-lat-v').textContent=Math.round(lat)+'ms';document.getElementById('mon-lat-v').style.color=lc;
+  document.getElementById('mon-cpu2').style.cssText=`width:${Math.min(th*10,100)}%;background:${tc}`;
+  document.getElementById('mon-cpu2-v').textContent=Math.round(th);document.getElementById('mon-cpu2-v').style.color=tc;
+  document.getElementById('mon-anom').style.cssText=`width:${Math.min(anom*100,100)}%;background:${ac}`;
+  document.getElementById('mon-anom-v').textContent=anom.toFixed(2);document.getElementById('mon-anom-v').style.color=ac;
+  if(er>.1||anom>.6){
+    document.getElementById('cstatus').textContent='⚠ Anomaly — automatic rollback initiated';
+    document.getElementById('cstatus').style.color='var(--red)';
+    document.getElementById('c-new').className='cbox idle';
+    addLog('High error/anomaly — rollback triggered','r');
+    clearInterval(monTimer);monTimer=null;
+    fetch(`${API}/api/rollback`,{method:'POST'});
+  }
+}
+
+async function fetchAndShowRealtime(){
+  try{
+    addLog('Fetching live signals from AWS...','b');
+    const r=await fetch(`${API}/api/signals/realtime`);const d=await r.json();
+    if(d.status==='ok'){currentSignals={...d.signals};updateSignalUI(currentSignals);addLog('Real-time signals loaded from AWS + ML model','b');}
+    else toast('Signal fetch error: '+d.message);
+  }catch(e){toast('Cannot reach backend: '+e.message);}
+}
+
+async function callRiskAPI(signals){
+  const body=mode==='sim'?{signals}:{};
+  const r=await fetch(`${API}/api/risk/assess`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  return await r.json();
+}
+
+async function callDeploy(risk_score){
+  const r=await fetch(`${API}/api/deploy/canary`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({risk_score})});
+  return await r.json();
+}
+
+/* ─── TREND + HISTORY (derived from real API data) ─── */
+const runHistory=[];
+
+function updateTrend(score){
+  const acc=parseFloat(document.getElementById('m-acc').textContent)||0;
+  runHistory.push({score,acc,time:now()});
+  const n=runHistory.length;
+  document.getElementById('trend-run-count').textContent=n;
+  document.getElementById('outcomes-n').textContent=n;
+  const scores=runHistory.map(r=>r.score);
+  const avg=scores.reduce((a,b)=>a+b,0)/n;
+  const mn=Math.min(...scores),mx=Math.max(...scores);
+  const avgEl=document.getElementById('trend-avg');
+  avgEl.textContent=avg.toFixed(2);
+  avgEl.className='tcard-val '+(avg<.35?'g':avg<.65?'a':'r');
+  document.getElementById('trend-min').textContent=mn.toFixed(2);
+  document.getElementById('trend-max').textContent=mx.toFixed(2);
+  // risk dots
+  const dd=document.getElementById('trend-dots');dd.innerHTML='';
+  runHistory.slice(-8).forEach(r=>{const d=document.createElement('div');d.className='trend-dot '+(r.score<.35?'g':r.score<.65?'a':'r');dd.appendChild(d);});
+  // acc dots
+  const ad=document.getElementById('trend-acc-dots');ad.innerHTML='';
+  runHistory.slice(-8).forEach(r=>{const d=document.createElement('div');d.className='trend-dot '+(r.acc>=90?'g':r.acc>=80?'a':'r');ad.appendChild(d);});
+  const lastAcc=runHistory[n-1].acc;
+  document.getElementById('trend-acc-status').textContent=lastAcc>=90?'stable':lastAcc>=80?'degraded':'critical';
+  // outcomes
+  const dep=runHistory.filter(r=>r.score<.35).length;
+  const rev=runHistory.filter(r=>r.score>=.35&&r.score<.65).length;
+  const blk=runHistory.filter(r=>r.score>=.65).length;
+  document.getElementById('ob-d').textContent=dep+' deploy';
+  document.getElementById('ob-r').textContent=rev+' review';
+  document.getElementById('ob-b').textContent=blk+' block';
+  // history table
+  const wrap=document.getElementById('history-wrap');
+  let html=`<table class="history-table"><thead><tr><th>#</th><th>Time</th><th>Risk</th><th>Accuracy</th><th>Decision</th></tr></thead><tbody>`;
+  [...runHistory].reverse().forEach((r,i)=>{
+    const idx=n-i;
+    const cls=r.score<.35?'hist-g':r.score<.65?'hist-a':'hist-r';
+    const label=r.score<.35?'DEPLOY':r.score<.65?'REVIEW':'BLOCKED';
+    const rc=r.score<.35?'var(--green)':r.score<.65?'var(--amber)':'var(--red)';
+    html+=`<tr><td style="color:var(--dim)">${idx}</td><td>${r.time}</td><td style="color:${rc};font-weight:700">${r.score.toFixed(2)}</td><td>${r.acc.toFixed(1)}%</td><td><span class="hist-badge ${cls}">${label}</span></td></tr>`;
+  });
+  wrap.innerHTML=html+'</tbody></table>';
+}
+
+async function runAssessment(){
+  const btn=document.getElementById('run-btn');
+  if(btn.classList.contains('running'))return;
+  btn.className='run-btn running';btn.textContent='Analyzing signals...';
+  try{
+    if(mode==='rt'){const sr=await fetch(`${API}/api/signals/realtime`);const sd=await sr.json();if(sd.status==='ok'){currentSignals={...sd.signals};updateSignalUI(currentSignals);}}
+    addLog(mode==='rt'?'Real-time signals fetched from AWS + ML model':'Running risk model on simulation signals...','b');
+    animateProg(async()=>{
+      try{
+        const signalsToSend=mode==='sim'?{...manualSignals}:{};
+        const d=await callRiskAPI(signalsToSend);
+        if(d.signals){currentSignals={...d.signals};updateSignalUI(currentSignals);}
+        updateRiskUI(d);
+        const score=d.risk_score;
+        addLog(`Risk score: ${score.toFixed(2)} — ${d.decision}`,score<.35?'g':score<.65?'a':'r');
+        updateTrend(score);
+        if(score<0.35){
+          const dep=await callDeploy(score);
+          addLog(dep.message||'Canary deployment started','g');
+          btn.className='run-btn done';btn.textContent='✓ Deployment Approved';
+          document.getElementById('c-new').className='cbox new';
+          document.getElementById('cstatus').textContent='Canary active — monitoring live metrics';
+          document.getElementById('cstatus').style.color='var(--green)';
+          if(monTimer)clearInterval(monTimer);
+          monTimer=setInterval(fetchMonitor,3000);
+        }else if(score<0.65){
+          btn.className='run-btn idle';btn.textContent='Run Deployment Check';
+          document.getElementById('cstatus').textContent='Deployment paused — manual review required';
+          document.getElementById('cstatus').style.color='var(--amber)';
+        }else{
+          btn.className='run-btn blocked';btn.textContent='✕ Deployment Blocked';
+          addLog('Pipeline halted. Security incident raised.','r');
+          document.getElementById('cstatus').textContent='Blocked — security incident raised';
+          document.getElementById('cstatus').style.color='var(--red)';
+        }
+        setTimeout(()=>{if(btn.classList.contains('done')||btn.classList.contains('blocked')){btn.className='run-btn idle';btn.textContent='Run Deployment Check';}},4000);
+      }catch(e){btn.className='run-btn idle';btn.textContent='Run Deployment Check';toast('Risk API error: '+e.message);}
+    });
+  }catch(e){btn.className='run-btn idle';btn.textContent='Run Deployment Check';toast('Error: '+e.message);}
+}
+
+function applyScenario(){
+  const key=document.getElementById('scenario-sel').value;
+  const sc=SCENARIOS[key];
+  currentSignals={...sc.s};updateSignalUI(currentSignals);
+  document.getElementById('sdesc').textContent=sc.d;
+}
+
+async function runScenario(){
+  const btn=document.getElementById('s-run-btn');
+  btn.className='run-btn running';btn.textContent='Simulating...';
+  try{
+    const d=await callRiskAPI(currentSignals);updateRiskUI(d);
+    const score=d.risk_score;
+    addLog(`Scenario risk: ${score.toFixed(2)} — ${d.decision}`,score<.35?'g':score<.65?'a':'r');
+    updateTrend(score);
+  }catch(e){toast('Error: '+e.message);}
+  btn.className='run-btn idle';btn.textContent='Simulate Scenario';
+}
+
+function slUpdate(key,val){
+  const v=parseFloat(val);
+  const dp=k=>k==='pc'||k==='dp'?0:2;
+  document.getElementById('sl-'+key).textContent=v.toFixed(dp(key));
+  const map={acc:'accuracy',ad:'accuracy_drift',cv:'confidence_variance',pe:'entropy',tt:'training_time',ls:'latency_spike',pc:'permission_change',dp:'dataset_public'};
+  manualSignals[map[key]]=v;currentSignals={...manualSignals};updateSignalUI(currentSignals);
+}
+
+async function runManual(){
+  try{
+    const d=await callRiskAPI(currentSignals);updateRiskUI(d);
+    addLog(`Manual risk: ${d.risk_score.toFixed(2)} — ${d.decision}`,d.risk_score<.35?'g':d.risk_score<.65?'a':'r');
+    updateTrend(d.risk_score);
+  }catch(e){toast('Error: '+e.message);}
+}
+
+async function checkBackend(){
+  try{
+    const r=await fetch(`/api/risk/assess`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({signals:{accuracy:.92,accuracy_drift:.03,confidence_variance:.08,entropy:.42,training_time:4.2,latency_spike:.18,permission_change:0,dataset_public:0}})});
+    const d=await r.json();
+    if(d.risk_score!==undefined){document.getElementById('api-status').textContent='backend: connected ✓';document.getElementById('api-status').style.color='var(--green)';}
+  }catch(e){document.getElementById('api-status').textContent='backend: offline ✗';document.getElementById('api-status').style.color='var(--red)';}
+}
+
+async function loadRealSignals(){
+  try{
+    const r=await fetch('/api/signals/realtime');const d=await r.json();
+    if(d.status==='ok'){currentSignals={...d.signals};manualSignals={...d.signals};updateSignalUI(currentSignals);}
+  }catch(e){}
+}
+
+applyScenario();
+updateSignalUI(currentSignals);
+checkBackend();
+loadRealSignals();
+fetchAndShowRealtime();
+</script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+{
+  "created_utc": "2026-12-15T11:20:25.975260+00:00",
+  "libraries": {
+    "xgboost": "3.4.1",
+    "scikit-learn": "1.7.2"
+  },
+  "artifacts": {
+    "industry_model.pkl": {
+      "sha256": "862d36f189612ad90aed0e7a602202219a1bf1139e220ab8edeef14cb0c26b9f",
+      "size": 391379
+    },
+    "iso_forest.pkl": {
+      "sha256": "10f6eb3efd0e10fb952382f48b387a15e36d9597227985d96580806b687b800d",
+      "size": 997065
+    },
+    "risk_features.pkl": {
+      "sha256": "f93f6038a1b61f29fe28eff59968f593f2d3f1ac812bfe854af76b89a38f0efe",
+      "size": 162
+    },
+    "risk_model.pkl": {
+      "sha256": "5cd543d261586fa6cc77ef3c68643d5700c05800d658b496ecc90f8f83777b43",
+      "size": 1726734
+    },
+    "risk_model_hybrid.pkl": {
+      "sha256": "a254d37165b13169e09d1d89cf5356b74c5315ff3c1cdb7bf36e94614797f762",
+      "size": 945543
+    },
+    "risk_model_rf.pkl": {
+      "sha256": "6ef04aa071c212b2e47bff6992b1c8a673023db60725315ab403e070e071c847",
+      "size": 16136217
+    },
+    "risk_model_xgb.pkl": {
+      "sha256": "c9871be5746056ee375e36de583441b86288868b804aa37038863bead29bccb0",
+      "size": 1295113
+    },
+    "risk_threshold.pkl": {
+      "sha256": "d9b1fdd57fa2fefcd0a42755170ab25459a6c3e5a3f4f7d26f0a3ba1a7cf3203",
+      "size": 21
+    },
+    "package/risk_model.pkl": {
+      "sha256": "ff1881c9017126700a8d5267a3e68c6ca030237bbce8297a25aceafa3fc7651a",
+      "size": 412537
+    }
+  }
+}

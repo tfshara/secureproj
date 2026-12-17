@@ -1,0 +1,54 @@
+# Mandatory security policies. ML risk score in rules ko narm nahi kar sakta.
+# action: DEPLOY / REVIEW / BLOCK, har environment ke liye.
+# on_missing: violate  =>  evidence na mile to bhi violation (fail-closed).
+policies:
+  - id: SEC-001
+    title: Model integrity verification failed
+    field: integrity_ok
+    op: eq
+    value: false
+    on_missing: violate
+    action: {dev: BLOCK, staging: BLOCK, prod: BLOCK}
+    remediation: Do not deploy. Restore the artifact from a trusted source and re-sign it with tools/sign_artifacts.py after review.
+
+  - id: SEC-002
+    title: Known dependency vulnerabilities found
+    field: vuln_count
+    op: gt
+    value: 0
+    action: {dev: REVIEW, staging: REVIEW, prod: BLOCK}
+    remediation: Upgrade the listed packages to a fixed version, re-run the dependency scan, then retry.
+
+  - id: SEC-003
+    title: Sensitive dataset publicly exposed
+    field: dataset_public
+    op: eq
+    value: 1
+    action: {dev: BLOCK, staging: BLOCK, prod: BLOCK}
+    remediation: Make the dataset private (block public access) and review who accessed it before retrying.
+
+  - id: SEC-005
+    title: IAM permission changes detected
+    field: permission_change
+    op: gt
+    value: 0
+    action: {dev: REVIEW, staging: REVIEW, prod: REVIEW}
+    remediation: Review the recent IAM permission changes and confirm each one was approved.
+
+  - id: SEC-006
+    title: Model provenance unavailable
+    field: provenance_found
+    op: eq
+    value: false
+    on_missing: violate
+    action: {dev: REVIEW, staging: REVIEW, prod: BLOCK}
+    remediation: Register the model with tools/register_provenance.py after verifying its origin.
+
+  - id: SEC-007
+    title: Mandatory security scan unavailable
+    field: scan_available
+    op: eq
+    value: false
+    on_missing: violate
+    action: {dev: REVIEW, staging: BLOCK, prod: BLOCK}
+    remediation: Run python -m supply_chain.dependency_scanner and retry.
