@@ -24,6 +24,7 @@ policies:
     field: dataset_public
     op: eq
     value: 1
+    on_missing: violate
     action: {dev: BLOCK, staging: BLOCK, prod: BLOCK}
     remediation: Make the dataset private (block public access) and review who accessed it before retrying.
 

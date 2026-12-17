@@ -32,3 +32,6 @@ incidents.db
 quarantine/
 
 *.bak[0-9]*
+
+/incidents_simulation.db
+/incidents_simulation.db-*

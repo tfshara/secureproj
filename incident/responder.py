@@ -52,8 +52,8 @@ def _now():
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
 
 
-def _con():
-    con = sqlite3.connect(DB)
+def _con(db_path=None):
+    con = sqlite3.connect(db_path or DB)
     con.row_factory = sqlite3.Row
     con.execute(SCHEMA)
     return con
@@ -98,10 +98,10 @@ def _recommendation(v, facts):
     return text
 
 
-def respond(policy_result, facts, actor="system"):
+def respond(policy_result, facts, actor="system", db_path=None, allow_quarantine=True):
     """policy_result = policy.engine.decide() ka output. Har violation = ek incident."""
     results = []
-    con = _con()
+    con = _con(db_path)
     try:
         for v in policy_result.get("violations", []):
             rule = RESPONSES.get(v["id"], DEFAULT_RESPONSE)
@@ -122,6 +122,9 @@ def respond(policy_result, facts, actor="system"):
             actions = []
             for a in rule["actions"]:
                 if a == "quarantine_artifact":
+                    if not allow_quarantine:
+                        actions.append("quarantine_artifact: recommended (disabled in this context)")
+                        continue
                     failed = (facts.get("integrity_detail") or {}).get("failed_files") or []
                     bad = [f["file"] for f in failed if f.get("problem") == "hash mismatch"]
                     if not bad:
