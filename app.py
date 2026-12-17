@@ -847,6 +847,7 @@ import joblib
 import os
 import numpy as np
 import math
+from policy.hybrid import hybrid_assessment
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 # --- Supply-chain integrity gate: verify signed artifacts BEFORE any model loads ---
@@ -1566,6 +1567,27 @@ def _signal_explanation(signals: dict, risk_score: float) -> list:
 
 # ── Routes ─────────────────────────────────────────────────────────────────────
 
+def attach_incidents(result, signals, simulation=False):
+    """Policy violations ko incidents mein badalta hai. Fail hone par assessment nahi rukta."""
+    try:
+        from incident import responder
+        facts = {**signals, **result.get("supply_chain", {})}
+        db_path = (responder.ROOT / "incidents_simulation.db") if simulation else responder.DB
+        result["incidents"] = responder.respond(
+            {"violations": result.get("policy_violations", [])},
+            facts,
+            actor="simulation" if simulation else "live",
+            db_path=db_path,
+            allow_quarantine=False,
+        )
+        result["incident_source"] = "simulation" if simulation else "live"
+    except Exception as e:
+        app.logger.exception("Incident creation failed")
+        result["incidents"] = []
+        result["incident_error"] = type(e).__name__
+    return result
+
+
 @app.route("/api/integrity")
 def api_integrity():
     from supply_chain.checks import run_supply_chain_checks
@@ -1594,7 +1616,10 @@ def assess():
         # REAL-TIME MODE — use cached signals (consistent with dashboard display)
         signals = get_cached_signals()
 
-    result = run_risk(signals)
+    result = hybrid_assessment(signals, run_risk)
+    from supply_chain.deploy_guard import record_assessment
+    record_assessment(result)
+    result = attach_incidents(result, signals, simulation=bool(data and "signals" in data))
     try:
         from governance.audit import append_audit
         append_audit("risk_assessment", {
@@ -1613,12 +1638,19 @@ def pipeline_run():
     Ensures terminal and dashboard always show identical values.
     """
     signals = get_real_signals()
-    result  = run_risk(signals)
+    result = hybrid_assessment(signals, run_risk)
+    from supply_chain.deploy_guard import record_assessment
+    record_assessment(result)
+    result = attach_incidents(result, signals)
     return jsonify({**result, "signals": signals})
 
 
 @app.route("/api/deploy/canary", methods=["POST"])
 def deploy():
+    from supply_chain.deploy_guard import check_deploy_allowed
+    allowed, reason = check_deploy_allowed()
+    if not allowed:
+        return jsonify({"status": "blocked", "message": reason})
     score = float(request.json["risk_score"])
 
     if score < risk_threshold:

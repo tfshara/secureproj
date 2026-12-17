@@ -146,6 +146,7 @@ MONITOR_SECONDS = int(os.getenv("CANARY_MONITOR_SECONDS", "60"))
 # FIX: ERROR_THRESHOLD was defined but ignored in rollback logic
 # Now used in rollback decision — if error_rate > threshold, rollback
 ERROR_THRESHOLD = float(os.getenv("CANARY_ERROR_THRESHOLD", "0.05"))  # 5% errors
+DRY_RUN = os.getenv("CANARY_DRY_RUN", "1") == "1"   # default ON = safe
 
 lambda_client = boto3.client("lambda",     region_name=REGION)
 cloudwatch    = boto3.client("cloudwatch", region_name=REGION)
@@ -206,6 +207,9 @@ def perform_canary_release() -> str:
 
     ts = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")
     print(f"\n[{ts}] Starting canary release for {FUNCTION_NAME}...")
+    if DRY_RUN:
+        print("[canary] DRY RUN - no AWS changes made.")
+        return "DRY_RUN"
 
     # ── Step 1: Publish new version ───────────────────────────────────────────
     publish_response = lambda_client.publish_version(FunctionName=FUNCTION_NAME)
