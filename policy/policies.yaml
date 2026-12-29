@@ -20,7 +20,7 @@ policies:
     remediation: Upgrade the listed packages to a fixed version, re-run the dependency scan, then retry.
 
   - id: SEC-003
-    title: Sensitive dataset publicly exposed
+    title: Dataset public-access risk or incomplete bucket protection
     field: dataset_public
     op: eq
     value: 1

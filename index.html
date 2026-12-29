@@ -237,7 +237,7 @@ input[type=range]{width:100%;accent-color:var(--blue);height:3px}
         <div class="sig-row"><div class="sig-top"><span class="sig-name">latency_spike</span><span class="sig-val" id="sv-ls">—</span></div><div class="bar-bg"><div class="bar" id="sb-ls"></div></div></div>
         <div class="sig-row"><div class="sig-top"><span class="sig-name">perm_change</span><span class="sig-val" id="sv-pc">—</span></div><div class="bar-bg"><div class="bar" id="sb-pc"></div></div></div>
         <div class="sig-row"><div class="sig-top"><span class="sig-name">dataset_public</span><span class="sig-val" id="sv-dp">—</span></div><div class="bar-bg"><div class="bar" id="sb-dp"></div></div></div>
-        <div class="sig-row"><div class="sig-top"><span class="sig-name">model_access</span><span class="sig-val" id="sv-ma">—</span></div><div class="bar-bg"><div class="bar" id="sb-ma"></div></div></div>
+        <div class="sig-row"><div class="sig-top"><span class="sig-name">pipeline_runs (24h)</span><span class="sig-val" id="sv-ma">—</span></div><div class="bar-bg"><div class="bar" id="sb-ma"></div></div></div>
         <div class="sig-row"><div class="sig-top"><span class="sig-name">error_rate</span><span class="sig-val" id="sv-er">—</span></div><div class="bar-bg"><div class="bar" id="sb-er"></div></div></div>
         <div class="sig-row"><div class="sig-top"><span class="sig-name">throttle_count</span><span class="sig-val" id="sv-th">—</span></div><div class="bar-bg"><div class="bar" id="sb-th"></div></div></div>
       </div>
@@ -255,7 +255,7 @@ input[type=range]{width:100%;accent-color:var(--blue);height:3px}
         <div class="mon-row"><span class="mon-lbl">Error rate</span><div class="mon-track"><div class="mon-fill" id="mon-err" style="width:0%"></div></div><span class="mon-v" id="mon-err-v" style="color:var(--mid)">—</span></div>
         <div class="mon-row"><span class="mon-lbl">Latency</span><div class="mon-track"><div class="mon-fill" id="mon-lat" style="width:0%"></div></div><span class="mon-v" id="mon-lat-v" style="color:var(--mid)">—</span></div>
         <div class="mon-row"><span class="mon-lbl">Throttle</span><div class="mon-track"><div class="mon-fill" id="mon-cpu2" style="width:0%"></div></div><span class="mon-v" id="mon-cpu2-v" style="color:var(--mid)">—</span></div>
-        <div class="mon-row"><span class="mon-lbl">Anomaly score</span><div class="mon-track"><div class="mon-fill" id="mon-anom" style="width:0%"></div></div><span class="mon-v" id="mon-anom-v" style="color:var(--mid)">—</span></div>
+        <div class="mon-row"><span class="mon-lbl">Error indicator</span><div class="mon-track"><div class="mon-fill" id="mon-anom" style="width:0%"></div></div><span class="mon-v" id="mon-anom-v" style="color:var(--mid)">—</span></div>
       </div>
     </div>
 
@@ -389,8 +389,10 @@ function setMode(m){
   document.getElementById('btn-rt').classList.toggle('active',m==='rt');
   document.getElementById('live-dot').classList.toggle('on',m==='rt');
   addLog(m==='rt'?'Switched to Real-Time — fetching AWS signals...':'Switched to Simulation mode','b');
-  if(m==='rt')fetchAndShowRealtime();
-  if(m==='rt') fetchVersions();
+  if(m==='rt'){
+    clearLiveEvidence("Fetching live evidence...",false);
+    fetchAndShowRealtime();
+  }else{applyScenario();}
 }
 
 function setTab(t){
@@ -401,49 +403,37 @@ function setTab(t){
 }
 
 function updateSignalUI(s){
-  const mac=s.model_access_count||0,er=s.error_rate||0,th=s.throttle_count||0,ls=s.latency_spike||0;
-  const sv=(id,val,col)=>{
+  const ok=Number.isFinite, pct=v=>(100*v).toFixed(1)+'%';
+  const fmt=(v,n=2)=>ok(v)?v.toFixed(n):"N/A";
+  const text=(id,v)=>{document.getElementById(id).textContent=v;};
+  const sv=(id,val,col,scale=1,format=v=>v.toFixed(2))=>{
     const el=document.getElementById('sv-'+id),bar=document.getElementById('sb-'+id);
-    if(!el||!bar)return;
-    el.textContent=val.toFixed(2);el.style.color=col;
-    bar.style.width=Math.min(val*100,100)+'%';bar.style.background=col;
+    el.textContent=ok(val)?format(val):"N/A";
+    el.style.color=ok(val)?col:"var(--mid)";
+    bar.style.width=ok(val)?Math.min(Math.max(val*scale*100,0),100)+'%':"0%";
+    bar.style.background=col;
   };
-  sv('ad',s.accuracy_drift||0,gc(s.accuracy_drift||0));
-  sv('pe',s.entropy||0,'var(--blue)');
-  sv('cv',s.confidence_variance||0,'var(--blue)');
-  const tt=s.training_time||0;
-  document.getElementById('sv-tt').textContent=tt.toFixed(1)+'s';
-  document.getElementById('sv-tt').style.color=tt>10?'var(--amber)':'var(--green)';
-  document.getElementById('sb-tt').style.width=Math.min(tt/20*100,100)+'%';
-  document.getElementById('sb-tt').style.background=tt>10?'var(--amber)':'var(--green)';
+  const mac=s.model_access_count,er=s.error_rate,th=s.throttle_count,ls=s.latency_spike,tt=s.training_time;
+  sv('ad',s.accuracy_drift,gc(s.accuracy_drift));
+  sv('pe',s.entropy,'var(--blue)');
+  sv('cv',s.confidence_variance,'var(--blue)');
+  sv('tt',tt,tt>10?'var(--amber)':'var(--green)',1/20,v=>v.toFixed(1)+'s');
   sv('ls',ls,gc(ls));
-  document.getElementById('sv-pc').textContent=s.permission_change||0;
-  document.getElementById('sv-pc').style.color=s.permission_change?'var(--red)':'var(--green)';
-  document.getElementById('sb-pc').style.width=((s.permission_change||0)*100)+'%';
-  document.getElementById('sb-pc').style.background='var(--red)';
-  document.getElementById('sv-dp').textContent=s.dataset_public||0;
-  document.getElementById('sv-dp').style.color=s.dataset_public?'var(--red)':'var(--green)';
-  document.getElementById('sb-dp').style.width=((s.dataset_public||0)*100)+'%';
-  document.getElementById('sb-dp').style.background='var(--red)';
-  document.getElementById('sv-ma').textContent=Math.round(mac);
-  document.getElementById('sb-ma').style.width=Math.min(mac/300*100,100)+'%';
-  document.getElementById('sb-ma').style.background=mac>100?'var(--red)':'var(--blue)';
-  const erC=er>0.1?'var(--red)':er>0.05?'var(--amber)':'var(--green)';
-  document.getElementById('sv-er').textContent=er.toFixed(3);document.getElementById('sv-er').style.color=erC;
-  document.getElementById('sb-er').style.width=Math.min(er*100,100)+'%';document.getElementById('sb-er').style.background=erC;
-  const thC=th>5?'var(--red)':th>2?'var(--amber)':'var(--blue)';
-  document.getElementById('sv-th').textContent=Math.round(th);document.getElementById('sv-th').style.color=thC;
-  document.getElementById('sb-th').style.width=Math.min(th*5,100)+'%';document.getElementById('sb-th').style.background=thC;
-  document.getElementById('m-acc').textContent=(Number.isFinite(s.accuracy)?(s.accuracy*100).toFixed(1)+'%':'N/A');
-  document.getElementById('m-drift').textContent=((s.accuracy_drift||0)*100).toFixed(1)+'%';
-  document.getElementById('m-entr').textContent=(s.entropy||0).toFixed(2);
-  document.getElementById('m-var').textContent=(s.confidence_variance||0).toFixed(4);
-  document.getElementById('m-cpu').textContent=Math.round(ls*100)+'%';
-  document.getElementById('m-tt').textContent=tt.toFixed(1)+'s';
-  document.getElementById('m-sec').textContent=(s.permission_change||0)+(s.dataset_public||0);
-  document.getElementById('m-perm').textContent=s.permission_change?'Detected':'None';
-  document.getElementById('trend-err').textContent=er.toFixed(3);
-  document.getElementById('trend-acc').textContent=(Number.isFinite(s.accuracy)?(s.accuracy*100).toFixed(1)+'%':'N/A');
+  sv('pc',s.permission_change,s.permission_change?'var(--red)':'var(--green)',1,v=>String(v));
+  sv('dp',s.dataset_public,s.dataset_public?'var(--red)':'var(--green)',1,v=>String(v));
+  sv('ma',mac,mac>100?'var(--red)':'var(--blue)',1/300,v=>String(Math.round(v)));
+  sv('er',er,er>.1?'var(--red)':er>.05?'var(--amber)':'var(--green)',1,v=>v.toFixed(3));
+  sv('th',th,th>5?'var(--red)':th>2?'var(--amber)':'var(--blue)',1/20,v=>String(Math.round(v)));
+  text('m-acc',ok(s.accuracy)?pct(s.accuracy):"N/A");
+  text('m-drift',ok(s.accuracy_drift)?pct(s.accuracy_drift):"N/A");
+  text('m-entr',fmt(s.entropy));
+  text('m-var',fmt(s.confidence_variance,4));
+  text('m-cpu',ok(ls)?Math.round(ls*100)+'%':"N/A");
+  text('m-tt',ok(tt)?tt.toFixed(1)+'s':"N/A");
+  text('m-sec',ok(s.permission_change)&&ok(s.dataset_public)?s.permission_change+s.dataset_public:"N/A");
+  text('m-perm',ok(s.permission_change)?(s.permission_change?'Detected':'None'):"Unknown");
+  text('trend-err',fmt(er,3));
+  text('trend-acc',ok(s.accuracy)?pct(s.accuracy):"N/A");
 }
 
 function escapeText(value){
@@ -463,7 +453,7 @@ function updateRiskUI(result){
   rb.style.color=col;rf.style.background=col;
   rf.style.width=Number.isFinite(score)?(score*100).toFixed(0)+'%':"0%";
   rd.className="decision-badge "+(d==="DEPLOY"?"d-deploy":d==="MANUAL REVIEW"?"d-review":"d-block");
-  rd.textContent=d;
+  rd.textContent=result.assessment_status==="INCOMPLETE"?(d==="BLOCK"?"BLOCK":"WAITING FOR RUNTIME DATA"):d;
   document.getElementById('threshold-label').textContent="Model threshold: "+(result.threshold_used ?? "N/A");
   const el=document.getElementById('explain-list');
   el.innerHTML=(result.explanation||[]).map(e=>'<div class="explain-item">'+escapeText(e)+'</div>').join('');
@@ -483,21 +473,41 @@ function updateRiskUI(result){
   for(const v of (result.policy_violations||[])){
     html+='<div class="explain-item bad"><strong>'+escapeText(v.id)+' — '+escapeText(v.title)+' ('+escapeText(v.action)+')</strong><br>'+escapeText(v.remediation)+'</div>';
   }
-  if(!(result.policy_violations||[]).length)html+='<div>No policy violations reported.</div>';
+  if(!(result.policy_violations||[]).length)html+='<div>No violations in the evaluated policies.</div>';
+  if(result.incident_source==="live" && result.signals?.ml_evidence){
+    const ev=result.signals.ml_evidence;
+    html+='<div class="explain-item"><strong>ML metric source:</strong> Measured workload evaluation<br>'+
+          'Evaluated: '+escapeText(ev.evaluated_utc)+'<br>'+
+          'Baseline accuracy: '+escapeText((ev.baseline_accuracy*100).toFixed(2))+'%<br>'+
+          'Test samples: '+escapeText(ev.test_samples)+'</div>';
+  }
+  if(result.incident_source==="live" && result.signals?.aws_evidence){
+    const ev=result.signals.aws_evidence, cw=ev.checks.cloudwatch;
+    html+='<div class="explain-item"><strong>AWS evidence:</strong> '+escapeText(ev.collected_utc)+'<br>'+
+          'CloudWatch window: '+escapeText(cw?.window_start??"N/A")+' — '+escapeText(cw?.window_end??"N/A")+'<br>'+
+          'Invocations: '+escapeText(cw?.invocations??"N/A")+' | Errors: '+escapeText(cw?.errors??"N/A")+'<br>'+
+          'Average duration: '+escapeText(cw?.avg_duration_ms??"N/A")+' ms<br>'+
+          'Pipeline activity (24h): '+escapeText(ev.checks.codepipeline?.execution_count??"N/A")+'</div>';
+    for(const [name,check] of Object.entries(ev.checks)){
+      if(check.status!=="ok")html+='<div class="explain-item">'+escapeText(name+": "+(check.reason||check.status))+'</div>';
+    }
+  }
   if(result.approval_id)html+='<div>Review request #'+escapeText(result.approval_id)+' created.</div>';
   for(const i of (result.incidents||[]))html+='<div>Incident #'+escapeText(i.id)+': '+escapeText(i.severity)+' / '+escapeText(i.status)+'</div>';
   for(const k of ["incident_error","approval_error","audit_error"])if(result[k])html+='<div>'+escapeText(k)+': '+escapeText(result[k])+'</div>';
   box.innerHTML=html+'<a href="/governance" style="color:var(--blue)">Open Governance Centre</a>';
 
   const s=currentSignals;
-  const dS=Math.min((s.accuracy_drift||0)*.5+(s.confidence_variance||0)*.3+(s.entropy||0)*.2,1);
-  const sS=Math.min((s.permission_change||0)*.5+(s.dataset_public||0)*.5,1);
-  const iS=Math.min((s.latency_spike||0)*.6+Math.min((s.model_access_count||0)/300,1)*.4,1);
-  const rS=Math.min((s.error_rate||0)*.6+Math.min((s.throttle_count||0)/20,1)*.4,1);
+  const known=(...vs)=>vs.every(Number.isFinite);
+  const dS=known(s.accuracy_drift,s.confidence_variance,s.entropy)?Math.min(s.accuracy_drift*.5+s.confidence_variance*.3+s.entropy*.2,1):null;
+  const sS=known(s.permission_change,s.dataset_public)?Math.min(s.permission_change*.5+s.dataset_public*.5,1):null;
+  const iS=known(s.latency_spike,s.model_access_count)?Math.min(s.latency_spike*.6+Math.min(s.model_access_count/300,1)*.4,1):null;
+  const rS=known(s.error_rate,s.throttle_count)?Math.min(s.error_rate*.6+Math.min(s.throttle_count/20,1)*.4,1):null;
   [['drift',dS],['sec',sS],['infra',iS],['run',rS]].forEach(([k,v])=>{
-    const c=v<.35?'var(--green)':v<.65?'var(--amber)':'var(--red)';
-    document.getElementById('bk-'+k).style.width=(v*100)+'%';document.getElementById('bk-'+k).style.background=c;
-    document.getElementById('bv-'+k).textContent=v.toFixed(2);document.getElementById('bv-'+k).style.color=c;
+    const valid=Number.isFinite(v);
+    const c=valid?(v<.35?'var(--green)':v<.65?'var(--amber)':'var(--red)'):'var(--mid)';
+    document.getElementById('bk-'+k).style.width=valid?(v*100)+'%':"0%";document.getElementById('bk-'+k).style.background=c;
+    document.getElementById('bv-'+k).textContent=valid?v.toFixed(2):"N/A";document.getElementById('bv-'+k).style.color=c;
   });
 }
 
@@ -508,7 +518,18 @@ function animateProg(cb){
 }
 
 async function fetchMonitor(){
-  try{const r=await fetch(`${API}/api/monitor`);const d=await r.json();if(d.status==='ok')updateMonitorUI(d.metrics);}catch(e){}
+  try{
+    const r=await fetch(`${API}/api/monitor`);const d=await r.json();
+    if(!r.ok||d.status!=="ok")throw new Error(d.message||"Runtime evidence unavailable");
+    if(mode==="rt")updateMonitorUI(d.metrics);
+  }catch(e){
+    if(mode!=="rt")return;
+    for(const id of ["err","lat","cpu2","anom"]){
+      document.getElementById("mon-"+id+"-v").textContent="N/A";
+      document.getElementById("mon-"+id).style.width="0%";
+    }
+    document.getElementById("cstatus").textContent="Runtime monitoring unavailable: "+e.message;
+  }
 }
 
 function updateMonitorUI(m){
@@ -539,6 +560,29 @@ function updateMonitorUI(m){
   }
 }
 
+function clearLiveEvidence(message, blocked=true){
+  currentSignals={};
+  for(const id of ["m-acc","m-drift","m-entr","m-var","m-cpu","m-tt","m-sec","m-perm","trend-err","trend-acc"]){
+    document.getElementById(id).textContent="N/A";
+  }
+  for(const id of ["ad","pe","cv","tt","ls","pc","dp","ma","er","th"]){
+    document.getElementById("sv-"+id).textContent="N/A";
+    document.getElementById("sb-"+id).style.width="0%";
+  }
+  for(const id of ["drift","sec","infra","run"]){
+    document.getElementById("bv-"+id).textContent="N/A";
+    document.getElementById("bk-"+id).style.width="0%";
+  }
+  document.getElementById("risk-big").textContent="N/A";
+  document.getElementById("risk-fill").style.width="0%";
+  document.getElementById("risk-decision").textContent=blocked?"BLOCK — evidence unavailable":"Awaiting";
+  document.getElementById("risk-decision").className="decision-badge "+(blocked?"d-block":"d-review");
+  document.getElementById("threshold-label").textContent="Model threshold: N/A";
+  document.getElementById("policy-result").textContent=message;
+  document.getElementById("explain-list").textContent=message;
+  document.getElementById("cstatus").textContent=message;
+}
+
 async function fetchAndShowRealtime(){
   try{
     addLog("Fetching live signals from AWS...","b");
@@ -547,10 +591,18 @@ async function fetchAndShowRealtime(){
     if(!r.ok||d.status!=="ok"||!d.signals)throw new Error(d.message||"Signal fetch failed");
     if(mode!=="rt")return false;
     currentSignals={...d.signals};updateSignalUI(currentSignals);
-    addLog("Real-time signals loaded from AWS + ML model","b");
+    const cw=d.signals.aws_evidence?.checks?.cloudwatch;
+    const evidence=d.signals.aws_evidence;
+    const missing=Object.entries(evidence?.checks||{}).filter(([_,c])=>c.status!=="ok")
+      .map(([name,c])=>name+": "+(c.reason||c.status)).join("; ");
+    const note=evidence?.status==="ok"?"Live signals collected. Run Deployment Check to assess.":"Available live signals loaded. "+missing+". Runtime-dependent metrics remain N/A where unavailable.";
+    document.getElementById("policy-result").textContent=note;
+    document.getElementById("explain-list").textContent="";
+    document.getElementById("cstatus").textContent=note;
+    addLog("Real-time signals loaded from AWS + measured ML evaluation","b");
     fetchVersions();
     return true;
-  }catch(e){toast(e.message);return false;}
+  }catch(e){if(mode==="rt")clearLiveEvidence(e.message);toast(e.message);return false;}
 }
 async function callDeploy(risk_score){
     const r=await fetch("/api/deploy/canary",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({risk_score})});
@@ -561,8 +613,12 @@ async function callDeploy(risk_score){
 
 async function callRiskAPI(signals, simulation=mode==="sim"){
   const r=await fetch(`${API}/api/risk/assess`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(simulation?{signals}:{})});
-  if(!r.ok)throw new Error("Assessment HTTP "+r.status);
   const result=await r.json();
+  if(!r.ok){
+    const message=result.message||("Assessment HTTP "+r.status);
+    if(!simulation && mode==="rt")clearLiveEvidence(message);
+    throw new Error(message);
+  }
   if(!result.decision)throw new Error("Missing assessment decision");
   return result;
 }
@@ -613,7 +669,7 @@ async function runAssessment(){
   btn.className="run-btn running";btn.textContent="Analyzing signals...";
   try{
     const simulation=mode==="sim";
-    if(!simulation && !(await fetchAndShowRealtime()))throw new Error("Live signals unavailable; deployment not attempted.");
+    // The assessment API now refreshes live evidence itself; no redundant preview call.
     const d=await callRiskAPI({...currentSignals},simulation);
     showAssessment(d);
     // Existing deployment flow in real-time only; use final server decision.

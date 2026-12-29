@@ -124,17 +124,34 @@ def governance_incident_status(incident_id):
     if new_status not in ("ACKNOWLEDGED", "RESOLVED"):
         return jsonify({"error": "status must be ACKNOWLEDGED or RESOLVED"}), 400
     try:
-        responder.set_status(incident_id, new_status, reviewer, str(data.get("note", ""))[:200])
-    except (KeyError, ValueError) as e:
-        return jsonify({"error": str(e)}), 400
+        note = str(data.get("note", ""))[:200]
+        if new_status == "RESOLVED":
+            from incident.extras import resolve_live_with_verification
+            resolve_live_with_verification(incident_id, reviewer, note)
+        else:
+            responder.set_status(incident_id, new_status, reviewer, note)
+    except KeyError as e:
+        return jsonify({"error": str(e)}), 404
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 409
+    except Exception as e:
+        return jsonify({"error": "Cannot verify/update incident: " + type(e).__name__}), 503
     return jsonify({"status": new_status})
+
+
+@gov_bp.route("/governance/report/incidents")
+def governance_report_incidents():
+    from incident.extras import incident_report
+    path = Path(incident_report())
+    return Response(path.read_text(encoding="utf-8"), mimetype="text/plain",
+                    headers={"Content-Disposition": 'attachment; filename="' + path.name + '"' })
 
 
 @gov_bp.route("/governance/report/compliance")
 def governance_report_compliance():
     try:
         from compliance.report import generate_compliance_report
-        paths = generate_compliance_report()
+        paths = generate_compliance_report(request.args.get("source") or None)
         return Response(Path(paths["html"]).read_text(encoding="utf-8"), mimetype="text/html")
     except Exception as e:
         return Response("Compliance report unavailable: " + type(e).__name__, status=501)
@@ -144,7 +161,7 @@ def governance_report_compliance():
 def governance_report_evidence():
     try:
         from compliance.report import generate_compliance_report
-        paths = generate_compliance_report()
+        paths = generate_compliance_report(request.args.get("source") or None)
         return Response(Path(paths["json"]).read_text(encoding="utf-8"),
                         mimetype="application/json")
     except Exception as e:
@@ -177,8 +194,10 @@ th,td{text-align:left;padding:6px;border-bottom:1px solid #1e293b;vertical-align
 <button onclick="load()">Refresh</button>
 <input id="reviewer" placeholder="your name (reviewer)">
 <input id="token" type="password" placeholder="governance token">
-<a href="/governance/report/compliance" target="_blank">Compliance report</a>
-<a href="/governance/report/evidence" target="_blank">Evidence report</a>
+<a href="/governance/report/compliance?source=live" target="_blank">Live compliance</a>
+<a href="/governance/report/compliance?source=simulation" target="_blank">Simulation compliance</a>
+<a href="/governance/report/evidence?source=live" target="_blank">Live evidence JSON</a>
+<a href="/governance/report/incidents">Live incident report</a>
 <a href="/">Back to dashboard</a>
 </header>
 <main>
@@ -285,7 +304,7 @@ async function decide(id, approve){
 }
 
 async function setStatus(id, status){
-  const note = prompt("Note (optional)") || "";
+  const note = prompt(status === "RESOLVED" ? "Remediation note (the server will recheck the rule)" : "Note (optional)") || "";
   try{
     await api("/api/governance/incidents/" + id + "/status", {method:"POST", headers: headers(),
       body: JSON.stringify({status: status, reviewer: $("reviewer").value.trim(), note: note})});

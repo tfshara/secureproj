@@ -122,6 +122,9 @@ def run_pipeline():
             timeout=30
         )
         result = response.json()
+        if not response.ok or "risk_score" not in result:
+            print("Pipeline Status: BLOCKED —", result.get("message", "assessment unavailable"))
+            return {"decision": "BLOCK", "risk_probability": None}
     except Exception as e:
         print(f"ERROR: Cannot reach app.py — is Flask running? ({e})")
         sys.exit(1)
@@ -147,6 +150,12 @@ def run_pipeline():
     print("Risk Probability:", risk_probability)
     print("Deployment Decision:", decision)
 
+    # An incomplete assessment is already recorded by the Flask audit path.
+    # Do not cast None to float or attempt a canary.
+    if risk_probability is None:
+        print("Full risk score unavailable. No deployment attempted.")
+        return {"decision": decision, "risk_probability": None}
+
     # Logging
     log_event(ml_behavior, cloud_signals, risk_probability, decision)
 
@@ -168,3 +177,5 @@ if __name__ == "__main__":
     result = run_pipeline()
     print("\nFinal Result:")
     print(result)
+    if result.get("decision") != "DEPLOY":
+        sys.exit(1)

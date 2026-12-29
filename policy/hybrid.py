@@ -32,6 +32,30 @@ def hybrid_assessment(signals, risk_function, env=None):
             ]
         }
 
+    # Incomplete live evidence does not go to XGBoost (whose features require
+    # numerical measurements). Evaluate the actual security policy facts anyway.
+    evidence = signals.get("aws_evidence")
+    if evidence and evidence.get("status") != "ok":
+        policy = evaluate(facts, env)
+        failed = evidence["status"] == "unavailable"
+        decision = "BLOCK" if failed or policy["action"] == "BLOCK" else "MANUAL REVIEW"
+        reasons = [name + ": " + check.get("reason", check["status"])
+                   for name, check in evidence["checks"].items()
+                   if check["status"] != "ok"]
+        summary = ("Required AWS evidence unavailable" if failed else
+                   "No recent Lambda traffic; full risk assessment pending")
+        if policy["violations"]:
+            summary += "; " + "; ".join(v["id"] + " " + v["title"] for v in policy["violations"])
+        return {
+            "risk_score": None, "ml_score": None, "iso_score": None,
+            "baseline_decision": None, "decision": decision,
+            "decided_by": "evidence+policy", "environment": policy["env"],
+            "policy_action": policy["action"], "policy_violations": policy["violations"],
+            "policy_summary": summary, "supply_chain": supply,
+            "assessment_status": "INCOMPLETE",
+            "explanation": reasons + ["Security policies evaluated. Full ML risk score unavailable until runtime evidence is present. No automatic deployment."]
+        }
+
     # Run existing risk assessment
     result = risk_function(signals)
 

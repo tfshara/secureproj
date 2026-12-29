@@ -48,6 +48,15 @@ def _sign_head(seq, entry_hash):
 
 def append_audit(event, data=None, actor="system"):
     with _lock:
+        # Never bless a truncated or modified history with a new signed head.
+        state = verify_chain()
+        if not state["chain_ok"] or state["head"] not in ("valid", "no entries"):
+            raise RuntimeError("Existing audit history failed verification: " + state["reason"] + " / " + state["head"])
+        if not PRIV.exists():
+            raise RuntimeError("Audit signing key unavailable")
+        signer = serialization.load_pem_private_key(PRIV.read_bytes(), password=None)
+        pub = serialization.load_pem_public_key(PUBKEY.read_bytes())
+        pub.verify(signer.sign(b"secureml-audit-key-check"), b"secureml-audit-key-check")
         last = _last_entry()
         entry = {
             "seq": (last["seq"] + 1) if last else 1,
@@ -77,7 +86,7 @@ def verify_chain():
                 try:
                     e = json.loads(line)
                     stored = e.pop("entry_hash")
-                    ok = (e["prev_hash"] == prev and _sha(e) == stored)
+                    ok = (e["seq"] == last_seq + 1 and e["prev_hash"] == prev and _sha(e) == stored)
                 except Exception:
                     ok, stored, e = False, None, {"seq": n}
                 if not ok:

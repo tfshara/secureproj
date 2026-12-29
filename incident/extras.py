@@ -21,6 +21,8 @@ responder.RESPONSES.update({
                "actions": ["generate_security_alert", "review_access_logs"]},
     "RT-004": {"severity": "HIGH",
                "actions": ["recommend_rollback_review", "investigate_infrastructure"]},
+    "RT-005": {"severity": "HIGH",
+               "actions": ["investigate_throttling", "recommend_capacity_review"]},
 })
 
 # (id, title, signal, limit, remediation). Limits wahi hain jo app.py ke run_risk() mein hain.
@@ -29,10 +31,12 @@ RUNTIME_RULES = [
      "Investigate infrastructure and recent changes; roll back the canary if the error rate persists."),
     ("RT-002", "Model accuracy drift", "accuracy_drift", 0.15,
      "Investigate model degradation and data changes; roll back if accuracy keeps falling."),
-    ("RT-003", "Suspicious model access frequency", "model_access_count", 200,
-     "Review access logs for model extraction attempts and restrict the offending identities."),
-    ("RT-004", "High latency spike", "latency_spike", 0.50,
-     "Investigate infrastructure load; roll back the canary if latency stays high."),
+    ("RT-003", "High pipeline execution frequency (24h)", "model_access_count", 200,
+     "Review unexpected pipeline runs and their initiators. This is an activity proxy, not model inference access."),
+    ("RT-004", "High normalized Lambda latency", "latency_spike", 0.50,
+     "Investigate infrastructure load; review rollback if latency stays high."),
+    ("RT-005", "High Lambda throttling", "throttle_count", 5,
+     "Review Lambda concurrency limits, invocation patterns and capacity."),
 ]
 
 
@@ -151,3 +155,62 @@ def incident_report():
     path = REPORT_DIR / ("incident_report_" + now.strftime("%Y%m%d_%H%M%S") + ".md")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return str(path)
+
+
+
+def record_assessment_incidents(policy_violations, facts, simulation=False):
+    """Single incident path used by assessments and observed runtime monitoring.
+
+    Simulations use a separate database and never send live notifications.
+    Runtime playbooks recommend actions; do not execute AWS rollback here.
+    """
+    db_path = ROOT / "incidents_simulation.db" if simulation else responder.DB
+    violations = list(policy_violations) + runtime_violations(facts)
+    if not violations:
+        return []
+    created = responder.respond(
+        {"violations": violations}, facts, actor="simulation" if simulation else "live",
+        db_path=db_path, allow_quarantine=False)
+    if not simulation:
+        for inc in created:
+            if inc["new"]:
+                # Only real observed incidents can send a configured notification.
+                try:
+                    inc["notification"] = notify(inc)
+                except Exception as exc:
+                    inc["notification"] = "notification failed: " + type(exc).__name__
+    return created
+
+
+def resolve_live_with_verification(incident_id, actor, note=""):
+    """Recheck the server-side evidence for the relevant control before closure.
+    Never trust client-supplied signal values. Missing evidence cannot clear a rule.
+    """
+    inc = next((i for i in responder.list_incidents() if i["id"] == incident_id), None)
+    if inc is None:
+        raise KeyError("no such live incident")
+    rid = inc["rule_id"]
+    field = next((r[2] for r in RUNTIME_RULES if r[0] == rid), None)
+    if field is None:
+        field = next((p["field"] for p in load_policies() if p["id"] == rid), None)
+    if not field:
+        raise ValueError("Unknown incident control; cannot verify resolution")
+    if field in {"dataset_public", "permission_change", "latency_spike",
+                 "error_rate", "throttle_count", "model_access_count"}:
+        from aws_signals import fetch_all_signals
+        facts = fetch_all_signals()
+    elif field == "accuracy_drift":
+        from monitoring.ml_behaviour import load_measured_metrics
+        facts = load_measured_metrics()
+    else:
+        facts = run_supply_chain_checks()
+    checked, violated = _still_violated(rid, facts)
+    if not checked:
+        raise ValueError("Cannot resolve: required evidence is unavailable")
+    if violated:
+        raise ValueError("Cannot resolve: " + rid + " is still triggered")
+    if field == "permission_change" and not note.strip():
+        raise ValueError("Provide a note documenting review of the earlier IAM changes")
+    # This verifies the observed rule, not proof of complete root-cause remediation.
+    return responder.set_status(incident_id, "RESOLVED", actor,
+                                (note + " [rule rechecked against server evidence]").strip())

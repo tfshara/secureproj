@@ -854,7 +854,7 @@ from flask_cors import CORS
 from supply_chain.gate import enforce_integrity
 enforce_integrity()
 
-from aws_signals import fetch_all_signals
+from aws_signals import fetch_all_signals, fetch_runtime_signals, AwsEvidenceUnavailable
 
 app = Flask(__name__, static_folder=".")
 CORS(app)
@@ -1037,76 +1037,58 @@ except FileNotFoundError as e:
     print("  Run train_risk_gate.py first to generate risk_model.pkl")
     raise SystemExit(1)
 
-# ── Signal cache ───────────────────────────────────────────────────────────────
-# Single source of truth — dashboard and pipeline always see identical values
-_signals_cache = {}
-
-# FIX: separate cache for raw ML metrics (avoids retraining on every API call)
-_ml_metrics_cache = None
+# ── Measured ML evidence and current AWS signals ─────────────────────────
+from monitoring.ml_behaviour import load_measured_metrics, MetricsUnavailable
 
 
 def get_current_ml_metrics() -> dict:
-    global _ml_metrics_cache
-    if _ml_metrics_cache is not None:
-        return _ml_metrics_cache
-    
-    # Direct fallback — no import needed
-    # These are loaded once from the trained model's last evaluation
-    # In production, this would read from ml_history.json
-    import json, os
-    try:
-        if os.path.exists("ml_history.json"):
-            with open("ml_history.json") as f:
-                history = json.load(f)
-                _ml_metrics_cache = {
-                    "accuracy":            float(history.get("accuracy", 0.94)),
-                    "confidence_variance": float(history.get("confidence_variance", 0.008)),
-                    "entropy":             float(history.get("entropy", 0.15)),
-                    "training_time":       float(history.get("training_time", 2.5)),
-                }
-        else:
-            # First run defaults — safe baseline
-            _ml_metrics_cache = {
-                "accuracy":            0.94,
-                "confidence_variance": 0.008,
-                "entropy":             0.15,
-                "training_time":       2.5,
-            }
-    except Exception as e:
-        print(f"[app] ml_history read error: {e}")
-        _ml_metrics_cache = {
-            "accuracy":            0.94,
-            "confidence_variance": 0.008,
-            "entropy":             0.15,
-            "training_time":       2.5,
-        }
-    
-    return _ml_metrics_cache
+    """Read the measured candidate and reference; no fabricated defaults."""
+    return load_measured_metrics()
 
 
 def get_real_signals() -> dict:
-    """
-    Generate fresh ML + cloud signals and update cache.
-    FIX: no longer calls train_model() — only evaluates existing model.
-    """
-    global _signals_cache
-
-    from monitoring.ml_behaviour import analyze_ml_behaviour
-
-    ml_metrics = get_current_ml_metrics()
-    ml_signals = analyze_ml_behaviour(ml_metrics)
-    aws        = fetch_all_signals()
-
-    _signals_cache = {**ml_signals, **aws}
-    return _signals_cache
+    signals = {**get_current_ml_metrics(), **fetch_all_signals()}
+    if signals["aws_evidence"]["status"] != "ok":
+        # Invalidate a prior deploy decision if evidence is now incomplete.
+        from supply_chain.deploy_guard import record_assessment
+        record_assessment({"decision": "BLOCK"})
+    return signals
 
 
 def get_cached_signals() -> dict:
-    """Return cached signals if available, else generate fresh."""
-    global _signals_cache
-    if not _signals_cache:
-        return get_real_signals()
-    return _signals_cache
+    # Retain the name for compatibility; do not reuse stale evidence.
+    return get_real_signals()
+
+
+@app.errorhandler(MetricsUnavailable)
+def measured_metrics_unavailable(exc):
+    # Invalidate any previous DEPLOY decision when required ML evidence is unavailable.
+    from supply_chain.deploy_guard import record_assessment
+    record_assessment({"decision": "BLOCK"})
+    try:
+        from governance.audit import append_audit
+        append_audit("ml_evidence_unavailable", {"reason": str(exc)}, actor="live")
+    except Exception:
+        app.logger.exception("Could not record unavailable ML evidence")
+    return jsonify({
+        "status": "error", "decision": "BLOCK", "message": str(exc),
+        "error": "ML_EVIDENCE_UNAVAILABLE"
+    }), 503
+
+
+@app.errorhandler(AwsEvidenceUnavailable)
+def aws_evidence_unavailable(exc):
+    from supply_chain.deploy_guard import record_assessment
+    record_assessment({"decision": "BLOCK"})
+    try:
+        from governance.audit import append_audit
+        append_audit("aws_evidence_unavailable", {"reason": str(exc), "aws_evidence": exc.evidence}, actor="live")
+    except Exception:
+        app.logger.exception("Could not record unavailable AWS evidence")
+    return jsonify({
+        "status": "error", "decision": "BLOCK", "message": str(exc),
+        "error": "AWS_EVIDENCE_UNAVAILABLE", "aws_evidence": exc.evidence,
+    }), 503
 
 
 # ── ML Explanation ─────────────────────────────────────────────────────────────
@@ -1361,7 +1343,7 @@ def run_risk(signals: dict) -> dict:
     if signals.get("dataset_public", 0) == 1:
         security_score = max(security_score, 0.90)
         security_explanations.append(
-            "CRITICAL: S3 training dataset publicly accessible — data breach risk"
+            "CRITICAL: S3 public-access risk flag — check exposure and bucket protections"
         )
  
     if signals.get("permission_change", 0) == 1:
@@ -1389,12 +1371,12 @@ def run_risk(signals: dict) -> dict:
         security_score = max(security_score, 0.75)
         security_explanations.append(
             f"HIGH: model_access_count {int(mac)} "
-            f"— abnormal frequency, possible model extraction attempt"
+            f"— unusually frequent pipeline activity (access proxy)"
         )
     elif mac > 100:
         security_score = max(security_score, 0.45)
         security_explanations.append(
-            f"MEDIUM: model_access_count {int(mac)} — elevated access frequency"
+            f"MEDIUM: model_access_count {int(mac)} — elevated pipeline activity (proxy)"
         )
  
     # ── Layer B2: Combinatorial pattern detection (MITRE ATLAS) ───────────────
@@ -1428,8 +1410,8 @@ def run_risk(signals: dict) -> dict:
     if (mac > 100 and signals.get('dataset_public', 0) == 1):
         security_score = max(security_score, 0.93)
         security_explanations.append(
-            f"CRITICAL: Model exfiltration pattern — {int(mac)} accesses "
-            f"+ public dataset (MITRE ATLAS AML.T0044)"
+            f"CRITICAL: {int(mac)} pipeline executions (access proxy) "
+            f"+ S3 public-access risk; investigate possible exposure"
         )
  
     # Pattern 4 — Active Breach (MITRE ATT&CK TA0004)
@@ -1570,16 +1552,10 @@ def _signal_explanation(signals: dict, risk_score: float) -> list:
 def attach_incidents(result, signals, simulation=False):
     """Policy violations ko incidents mein badalta hai. Fail hone par assessment nahi rukta."""
     try:
-        from incident import responder
+        from incident.extras import record_assessment_incidents
         facts = {**signals, **result.get("supply_chain", {})}
-        db_path = (responder.ROOT / "incidents_simulation.db") if simulation else responder.DB
-        result["incidents"] = responder.respond(
-            {"violations": result.get("policy_violations", [])},
-            facts,
-            actor="simulation" if simulation else "live",
-            db_path=db_path,
-            allow_quarantine=False,
-        )
+        result["incidents"] = record_assessment_incidents(
+            result.get("policy_violations", []), facts, simulation=simulation)
         result["incident_source"] = "simulation" if simulation else "live"
     except Exception as e:
         app.logger.exception("Incident creation failed")
@@ -1592,12 +1568,9 @@ def finish_assessment(result, signals, simulation=False):
     """Record a demo or live assessment, and create a review request if required."""
     from governance import approvals, audit
     source = "simulation" if simulation else "live"
-    if not simulation:
-        from supply_chain.deploy_guard import record_assessment
-        record_assessment(result)
     result = attach_incidents(result, signals, simulation=simulation)
     result["incident_source"] = source
-    if result.get("decision") == "MANUAL REVIEW":
+    if result.get("decision") == "MANUAL REVIEW" and result.get("risk_score") is not None:
         summary = "[" + source.upper() + "] " + (
             result.get("policy_summary") or "Risk assessment requires review")
         requester = "simulation" if simulation else "pipeline"
@@ -1615,6 +1588,12 @@ def finish_assessment(result, signals, simulation=False):
     except Exception as exc:
         app.logger.exception("Assessment audit failed")
         result["audit_error"] = type(exc).__name__
+    if not simulation:
+        from supply_chain.deploy_guard import record_assessment
+        if any(result.get(k) for k in ("incident_error", "approval_error", "audit_error")):
+            record_assessment({"decision": "BLOCK"})
+        else:
+            record_assessment(result)
     return result
 
 
@@ -1650,9 +1629,9 @@ def assess():
 
     if data and "signals" in data:
         # SIMULATION MODE — signals from frontend slider / scenario
-        signals = data["signals"]
+        signals = {k:v for k,v in data["signals"].items() if k not in ("ml_evidence", "aws_evidence")}
     else:
-        # REAL-TIME MODE — use cached signals (consistent with dashboard display)
+        # REAL-TIME MODE — fetch current measured evidence and AWS signals
         signals = get_cached_signals()
 
     result = hybrid_assessment(signals, run_risk)
@@ -1672,6 +1651,7 @@ def pipeline_run():
 
 @app.route("/api/deploy/canary", methods=["POST"])
 def deploy():
+    get_current_ml_metrics()  # Reject missing or inconsistent measured evidence.
     from supply_chain.deploy_guard import check_deploy_allowed
     allowed, reason = check_deploy_allowed()
     if not allowed:
@@ -1696,18 +1676,30 @@ def deploy():
 @app.route("/api/monitor")
 def monitor():
     try:
-        aws = fetch_all_signals()
+        aws = fetch_runtime_signals()
+        runtime = aws["aws_evidence"]["checks"]["cloudwatch"]
+        from incident.extras import record_assessment_incidents
+        incident_error = None
+        try:
+            incidents = record_assessment_incidents([], aws, simulation=False)
+        except Exception as exc:
+            app.logger.exception("Runtime incident recording failed")
+            incidents = []
+            incident_error = type(exc).__name__
         return jsonify({
+            "incidents": incidents, "incident_error": incident_error,
             "status": "ok",
+            "aws_evidence": aws["aws_evidence"],
             "metrics": {
-                "latency_ms":     int(aws.get("latency_spike", 0) * 1000),
-                "error_rate":     float(aws.get("error_rate", 0)),
-                "throttle_count": int(aws.get("throttle_count", 0)),
-                "anomaly_score":  min(aws.get("error_rate", 0) * 5, 1.0),
+                "latency_ms": runtime["avg_duration_ms"],
+                "error_rate": aws["error_rate"],
+                "throttle_count": aws["throttle_count"],
+                "anomaly_score": min(aws["error_rate"] * 5, 1.0),
             }
         })
-    except Exception as e:
-        return jsonify({"status": "error", "message": str(e)})
+    except AwsEvidenceUnavailable as exc:
+        return jsonify({"status": "error", "message": str(exc),
+                        "aws_evidence": exc.evidence}), 503
 
 
 @app.route("/api/rollback", methods=["POST"])
