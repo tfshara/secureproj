@@ -168,6 +168,7 @@ input[type=range]{width:100%;accent-color:var(--blue);height:3px}
     </div>
   </div>
   <div class="header-right">
+    <a href="/governance" style="color:var(--blue);font-weight:bold">Governance Centre</a>
     <span id="api-status">backend: checking...</span>
     <div class="mode-toggle">
       <button class="mode-btn active" id="btn-sim" onclick="setMode('sim')">Simulation</button>
@@ -259,9 +260,9 @@ input[type=range]{width:100%;accent-color:var(--blue);height:3px}
     </div>
 
     <div class="panel">
-      <div class="ptitle"><span class="ptitle-dot" style="background:var(--dim)"></span>Deployment History</div>
+      <div class="ptitle"><span class="ptitle-dot" style="background:var(--dim)"></span>Assessment History</div>
       <div id="history-wrap">
-        <div class="history-empty">No deployments yet</div>
+        <div class="history-empty">No assessments yet</div>
       </div>
     </div>
 
@@ -272,6 +273,7 @@ input[type=range]{width:100%;accent-color:var(--blue);height:3px}
 
     <div class="panel">
       <div class="ptitle"><span class="ptitle-dot" style="background:var(--amber)"></span>Risk Engine</div>
+      <div id="policy-result" class="explain-list" style="margin:12px 0;line-height:1.6;overflow-wrap:anywhere">Run an assessment to see the final decision and security controls.</div>
       <div class="tabs">
         <button class="tab-btn active" onclick="setTab('assess')" id="t-assess">Assess</button>
         <button class="tab-btn" onclick="setTab('scenario')" id="t-scenario">Scenarios</button>
@@ -285,7 +287,7 @@ input[type=range]{width:100%;accent-color:var(--blue);height:3px}
           <div class="decision-badge d-deploy" id="risk-decision">Awaiting</div>
           <div style="width:100%">
             <div class="risk-track"><div class="risk-fill" id="risk-fill" style="width:0%;background:var(--green)"></div></div>
-            <div class="risk-legend"><span>0.0</span><span style="color:var(--amber)">0.35</span><span style="color:var(--red)">0.65</span><span>1.0</span></div>
+            <div class="risk-legend"><span>0.0</span><span id="threshold-label">Model threshold: —</span><span>1.0</span></div>
           </div>
         </div>
         <div class="bk-title">Score Breakdown</div>
@@ -303,6 +305,7 @@ input[type=range]{width:100%;accent-color:var(--blue);height:3px}
         <div style="font-size:10px;font-family:var(--mono);color:var(--dim);margin-bottom:10px">Select attack scenario</div>
         <select class="sel" id="scenario-sel" onchange="applyScenario()">
           <option value="normal">Normal deployment</option>
+          <option value="public_dataset">Public dataset exposure</option>
           <option value="drift">Drift attack</option>
           <option value="poison">Data poisoning</option>
           <option value="infra">Infrastructure compromise</option>
@@ -340,6 +343,8 @@ input[type=range]{width:100%;accent-color:var(--blue);height:3px}
 const API='';
 let mode='sim';
 let monTimer=null;
+let canaryActive=false;
+let liveRollbackEnabled=false;
 let logEntries=[];
 
 let currentSignals={
@@ -352,6 +357,7 @@ let manualSignals={...currentSignals};
 
 const SCENARIOS={
   normal:{s:{accuracy:.92,accuracy_drift:.03,confidence_variance:.08,entropy:.42,training_time:4.2,latency_spike:.18,permission_change:0,dataset_public:0,model_access_count:0,error_rate:0,throttle_count:0},d:"All signals within normal thresholds. Deployment expected to be approved."},
+  public_dataset:{s:{accuracy:.98,accuracy_drift:.01,confidence_variance:.01,entropy:.10,training_time:4.2,latency_spike:.02,permission_change:0,dataset_public:1,model_access_count:10,error_rate:.01,throttle_count:0},d:"Healthy model metrics but public training data. Policy SEC-003 must block."},
   drift:{s:{accuracy:.71,accuracy_drift:.31,confidence_variance:.44,entropy:.78,training_time:9.8,latency_spike:.35,permission_change:0,dataset_public:0,model_access_count:18,error_rate:0.02,throttle_count:1},d:"Accuracy drift and entropy elevated — possible distribution shift."},
   poison:{s:{accuracy:.58,accuracy_drift:.67,confidence_variance:.72,entropy:.89,training_time:6.1,latency_spike:.42,permission_change:0,dataset_public:1,model_access_count:88,error_rate:0.05,throttle_count:2},d:"Dataset exposed publicly. Likely data poisoning."},
   infra:{s:{accuracy:.88,accuracy_drift:.12,confidence_variance:.19,entropy:.55,training_time:5.3,latency_spike:.88,permission_change:1,dataset_public:0,model_access_count:145,error_rate:0.12,throttle_count:8},d:"IAM permission change + Latency spike. Infrastructure compromise suspected."},
@@ -369,13 +375,16 @@ function addLog(msg,type='b'){
   const lmap={g:'DEPLOY',a:'REVIEW',r:'BLOCKED',b:'INFO'};
   const el=document.createElement('div');
   el.className='log-item';
-  el.innerHTML=`<span class="log-t">${now()}</span><span class="log-m">${msg}</span><span class="log-b ${bmap[type]}">${lmap[type]}</span>`;
+  el.innerHTML=`<span class="log-t">${now()}</span><span class="log-m">${escapeText(msg)}</span><span class="log-b ${bmap[type]}">${lmap[type]}</span>`;
   list.prepend(el);logEntries.unshift(msg);
   if(list.children.length>15)list.removeChild(list.lastChild);
 }
 
 function setMode(m){
   mode=m;
+  if(m==="sim"){
+    clearInterval(monTimer);monTimer=null;liveRollbackEnabled=false;canaryActive=false;
+  }
   document.getElementById('btn-sim').classList.toggle('active',m==='sim');
   document.getElementById('btn-rt').classList.toggle('active',m==='rt');
   document.getElementById('live-dot').classList.toggle('on',m==='rt');
@@ -425,7 +434,7 @@ function updateSignalUI(s){
   const thC=th>5?'var(--red)':th>2?'var(--amber)':'var(--blue)';
   document.getElementById('sv-th').textContent=Math.round(th);document.getElementById('sv-th').style.color=thC;
   document.getElementById('sb-th').style.width=Math.min(th*5,100)+'%';document.getElementById('sb-th').style.background=thC;
-  document.getElementById('m-acc').textContent=(94.2-(s.accuracy_drift||0)*30).toFixed(1)+'%';
+  document.getElementById('m-acc').textContent=(Number.isFinite(s.accuracy)?(s.accuracy*100).toFixed(1)+'%':'N/A');
   document.getElementById('m-drift').textContent=((s.accuracy_drift||0)*100).toFixed(1)+'%';
   document.getElementById('m-entr').textContent=(s.entropy||0).toFixed(2);
   document.getElementById('m-var').textContent=(s.confidence_variance||0).toFixed(4);
@@ -434,19 +443,52 @@ function updateSignalUI(s){
   document.getElementById('m-sec').textContent=(s.permission_change||0)+(s.dataset_public||0);
   document.getElementById('m-perm').textContent=s.permission_change?'Detected':'None';
   document.getElementById('trend-err').textContent=er.toFixed(3);
-  document.getElementById('trend-acc').textContent=(94.2-(s.accuracy_drift||0)*30).toFixed(1)+'%';
+  document.getElementById('trend-acc').textContent=(Number.isFinite(s.accuracy)?(s.accuracy*100).toFixed(1)+'%':'N/A');
 }
 
+function escapeText(value){
+  return String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function finalDecision(result){
+  const d=String(result.decision || "").toUpperCase();
+  return d==="DEPLOY"?"DEPLOY":(d==="REVIEW"||d==="MANUAL REVIEW")?"MANUAL REVIEW":"BLOCK";
+}
+function decisionColor(d){return d==="DEPLOY"?"g":d==="MANUAL REVIEW"?"a":"r";}
 function updateRiskUI(result){
-  if(!result||result.risk_score===undefined)return;
-  const score=result.risk_score;
+  if(!result || !result.decision)throw new Error("No assessment decision returned");
+  const d=finalDecision(result), score=result.risk_score;
   const rb=document.getElementById('risk-big'),rd=document.getElementById('risk-decision'),rf=document.getElementById('risk-fill');
-  rb.textContent=score.toFixed(2);rf.style.width=(score*100).toFixed(0)+'%';
-  if(score<0.35){rb.style.color='var(--green)';rf.style.background='var(--green)';rd.className='decision-badge d-deploy';rd.textContent='✓ DEPLOY';}
-  else if(score<0.65){rb.style.color='var(--amber)';rf.style.background='var(--amber)';rd.className='decision-badge d-review';rd.textContent='⚠ MANUAL REVIEW';}
-  else{rb.style.color='var(--red)';rf.style.background='var(--red)';rd.className='decision-badge d-block';rd.textContent='✕ BLOCK';}
+  const col=d==="DEPLOY"?"var(--green)":d==="MANUAL REVIEW"?"var(--amber)":"var(--red)";
+  rb.textContent=Number.isFinite(score)?score.toFixed(2):"N/A";
+  rb.style.color=col;rf.style.background=col;
+  rf.style.width=Number.isFinite(score)?(score*100).toFixed(0)+'%':"0%";
+  rd.className="decision-badge "+(d==="DEPLOY"?"d-deploy":d==="MANUAL REVIEW"?"d-review":"d-block");
+  rd.textContent=d;
+  document.getElementById('threshold-label').textContent="Model threshold: "+(result.threshold_used ?? "N/A");
   const el=document.getElementById('explain-list');
-  el.innerHTML=result.explanation&&result.explanation.length?result.explanation.map(e=>`<div class="explain-item ${e.includes('normal')?'ok':'bad'}">${e}</div>`).join(''):'';
+  el.innerHTML=(result.explanation||[]).map(e=>'<div class="explain-item">'+escapeText(e)+'</div>').join('');
+  const box=document.getElementById('policy-result');
+  const modeLabel=result.incident_source==="simulation"?"SIMULATION":"LIVE ASSESSMENT";
+  const rows=[
+    ["Mode",modeLabel],["Final decision",d],["ML probability",result.ml_score ?? "Not run"],
+    ["Original risk-engine decision",result.baseline_decision ?? "Not run"],
+    ["Policy action",result.policy_action ?? "Unknown"],
+    ["Decision source",result.decided_by ?? "Unknown"],
+    ["Environment",result.environment ?? "Unknown"]
+  ];
+  let html=rows.map(([k,v])=>'<div><strong>'+escapeText(k)+':</strong> '+escapeText(v)+'</div>').join("");
+  const supply=result.supply_chain||{};
+  const state=v=>v===true?"PASS":v===false?"FAIL":"UNKNOWN";
+  html+='<div>Integrity: '+state(supply.integrity_ok)+' | Provenance: '+state(supply.provenance_found)+' | Dependencies: '+(supply.scan_available?escapeText(supply.vuln_count)+" known findings":"Unavailable")+'</div>';
+  for(const v of (result.policy_violations||[])){
+    html+='<div class="explain-item bad"><strong>'+escapeText(v.id)+' — '+escapeText(v.title)+' ('+escapeText(v.action)+')</strong><br>'+escapeText(v.remediation)+'</div>';
+  }
+  if(!(result.policy_violations||[]).length)html+='<div>No policy violations reported.</div>';
+  if(result.approval_id)html+='<div>Review request #'+escapeText(result.approval_id)+' created.</div>';
+  for(const i of (result.incidents||[]))html+='<div>Incident #'+escapeText(i.id)+': '+escapeText(i.severity)+' / '+escapeText(i.status)+'</div>';
+  for(const k of ["incident_error","approval_error","audit_error"])if(result[k])html+='<div>'+escapeText(k)+': '+escapeText(result[k])+'</div>';
+  box.innerHTML=html+'<a href="/governance" style="color:var(--blue)">Open Governance Centre</a>';
+
   const s=currentSignals;
   const dS=Math.min((s.accuracy_drift||0)*.5+(s.confidence_variance||0)*.3+(s.entropy||0)*.2,1);
   const sS=Math.min((s.permission_change||0)*.5+(s.dataset_public||0)*.5,1);
@@ -483,119 +525,118 @@ function updateMonitorUI(m){
   document.getElementById('mon-cpu2-v').textContent=Math.round(th);document.getElementById('mon-cpu2-v').style.color=tc;
   document.getElementById('mon-anom').style.cssText=`width:${Math.min(anom*100,100)}%;background:${ac}`;
   document.getElementById('mon-anom-v').textContent=anom.toFixed(2);document.getElementById('mon-anom-v').style.color=ac;
-  if(er>.1||anom>.6){
+  if(mode==="rt" && liveRollbackEnabled && canaryActive && (er>.1||anom>.6)){
     document.getElementById('cstatus').textContent='⚠ Anomaly — automatic rollback initiated';
     document.getElementById('cstatus').style.color='var(--red)';
     document.getElementById('c-new').className='cbox idle';
     addLog('High error/anomaly — rollback triggered','r');
     clearInterval(monTimer);monTimer=null;
-    fetch(`${API}/api/rollback`,{method:'POST'});
+    fetch(`${API}/api/rollback`,{method:"POST"}).then(async r=>{
+      const d=await r.json();
+      if(!r.ok||d.status!=="rolled_back")throw new Error(d.message||"Rollback failed");
+      addLog(d.message||"Rollback completed","b");fetchVersions();
+    }).catch(e=>toast(e.message));
   }
 }
 
 async function fetchAndShowRealtime(){
   try{
-    addLog('Fetching live signals from AWS...','b');
-    const r=await fetch(`${API}/api/signals/realtime`);const d=await r.json();
-    if(d.status==='ok'){currentSignals={...d.signals};updateSignalUI(currentSignals);addLog('Real-time signals loaded from AWS + ML model','b');fetchVersions();}
-    else toast('Signal fetch error: '+d.message);
-  }catch(e){toast('Cannot reach backend: '+e.message);}
+    addLog("Fetching live signals from AWS...","b");
+    const r=await fetch("/api/signals/realtime");
+    const d=await r.json();
+    if(!r.ok||d.status!=="ok"||!d.signals)throw new Error(d.message||"Signal fetch failed");
+    if(mode!=="rt")return false;
+    currentSignals={...d.signals};updateSignalUI(currentSignals);
+    addLog("Real-time signals loaded from AWS + ML model","b");
+    fetchVersions();
+    return true;
+  }catch(e){toast(e.message);return false;}
 }
-
-async function callRiskAPI(signals){
-  const body=mode==='sim'?{signals}:{};
-  const r=await fetch(`${API}/api/risk/assess`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  return await r.json();
-}
-
 async function callDeploy(risk_score){
-  const r=await fetch(`${API}/api/deploy/canary`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({risk_score})});
-  return await r.json();
+    const r=await fetch("/api/deploy/canary",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({risk_score})});
+    const d=await r.json();
+    if(!r.ok)throw new Error(d.message||"Canary HTTP "+r.status);
+    return d;
+}
+
+async function callRiskAPI(signals, simulation=mode==="sim"){
+  const r=await fetch(`${API}/api/risk/assess`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(simulation?{signals}:{})});
+  if(!r.ok)throw new Error("Assessment HTTP "+r.status);
+  const result=await r.json();
+  if(!result.decision)throw new Error("Missing assessment decision");
+  return result;
 }
 
 const runHistory=[];
 
-function updateTrend(score){
-  const acc=parseFloat(document.getElementById('m-acc').textContent)||0;
-  runHistory.push({score,acc,time:now()});
+function updateTrend(result){
+  const score=Number.isFinite(result.risk_score)?result.risk_score:null;
+  const acc=Number.isFinite(result.signals?.accuracy)?result.signals.accuracy*100:null;
+  const decision=finalDecision(result);
+  runHistory.push({score,acc,decision,time:now()});
   const n=runHistory.length;
-  document.getElementById('trend-run-count').textContent=n;
-  document.getElementById('outcomes-n').textContent=n;
-  const scores=runHistory.map(r=>r.score);
-  const avg=scores.reduce((a,b)=>a+b,0)/n;
-  const mn=Math.min(...scores),mx=Math.max(...scores);
-  const avgEl=document.getElementById('trend-avg');
-  avgEl.textContent=avg.toFixed(2);
-  avgEl.className='tcard-val '+(avg<.35?'g':avg<.65?'a':'r');
-  document.getElementById('trend-min').textContent=mn.toFixed(2);
-  document.getElementById('trend-max').textContent=mx.toFixed(2);
-  const dd=document.getElementById('trend-dots');dd.innerHTML='';
-  runHistory.slice(-8).forEach(r=>{const d=document.createElement('div');d.className='trend-dot '+(r.score<.35?'g':r.score<.65?'a':'r');dd.appendChild(d);});
-  const ad=document.getElementById('trend-acc-dots');ad.innerHTML='';
-  runHistory.slice(-8).forEach(r=>{const d=document.createElement('div');d.className='trend-dot '+(r.acc>=90?'g':r.acc>=80?'a':'r');ad.appendChild(d);});
-  const lastAcc=runHistory[n-1].acc;
-  document.getElementById('trend-acc-status').textContent=lastAcc>=90?'stable':lastAcc>=80?'degraded':'critical';
-  const dep=runHistory.filter(r=>r.score<.35).length;
-  const rev=runHistory.filter(r=>r.score>=.35&&r.score<.65).length;
-  const blk=runHistory.filter(r=>r.score>=.65).length;
-  document.getElementById('ob-d').textContent=dep+' deploy';
-  document.getElementById('ob-r').textContent=rev+' review';
-  document.getElementById('ob-b').textContent=blk+' block';
-  const wrap=document.getElementById('history-wrap');
-  let html=`<table class="history-table"><thead><tr><th>#</th><th>Time</th><th>Risk</th><th>Accuracy</th><th>Decision</th></tr></thead><tbody>`;
-  [...runHistory].reverse().forEach((r,i)=>{
-    const idx=n-i;
-    const cls=r.score<.35?'hist-g':r.score<.65?'hist-a':'hist-r';
-    const label=r.score<.35?'DEPLOY':r.score<.65?'REVIEW':'BLOCKED';
-    const rc=r.score<.35?'var(--green)':r.score<.65?'var(--amber)':'var(--red)';
-    html+=`<tr><td style="color:var(--dim)">${idx}</td><td>${r.time}</td><td style="color:${rc};font-weight:700">${r.score.toFixed(2)}</td><td>${r.acc.toFixed(1)}%</td><td><span class="hist-badge ${cls}">${label}</span></td></tr>`;
+  document.getElementById("trend-run-count").textContent=n;
+  document.getElementById("outcomes-n").textContent=n;
+  const scores=runHistory.map(r=>r.score).filter(Number.isFinite);
+  const avg=scores.length?scores.reduce((a,b)=>a+b,0)/scores.length:null;
+  document.getElementById("trend-avg").textContent=avg===null?"N/A":avg.toFixed(2);
+  document.getElementById("trend-avg").className="tcard-val";
+  document.getElementById("trend-min").textContent=scores.length?Math.min(...scores).toFixed(2):"N/A";
+  document.getElementById("trend-max").textContent=scores.length?Math.max(...scores).toFixed(2):"N/A";
+  const dd=document.getElementById("trend-dots"),ad=document.getElementById("trend-acc-dots");
+  dd.innerHTML="";ad.innerHTML="";
+  runHistory.slice(-8).forEach(r=>{
+    const x=document.createElement("div");x.className="trend-dot "+decisionColor(r.decision);dd.appendChild(x);
+    const y=document.createElement("div");y.className="trend-dot "+(r.acc===null?"":r.acc>=90?"g":r.acc>=80?"a":"r");ad.appendChild(y);
   });
-  wrap.innerHTML=html+'</tbody></table>';
+  document.getElementById("trend-acc-status").textContent=acc===null?"Unknown":acc>=90?"stable":acc>=80?"degraded":"critical";
+  ["DEPLOY","MANUAL REVIEW","BLOCK"].forEach((v,i)=>{
+    document.getElementById(["ob-d","ob-r","ob-b"][i]).textContent=runHistory.filter(r=>r.decision===v).length+" "+["deploy","review","block"][i];
+  });
+  document.getElementById("history-wrap").innerHTML='<table class="history-table"><thead><tr><th>Time</th><th>Risk</th><th>Accuracy</th><th>Decision</th></tr></thead><tbody>'+[...runHistory].reverse().map(r=>'<tr><td>'+r.time+'</td><td>'+(r.score===null?"N/A":r.score.toFixed(2))+'</td><td>'+(r.acc===null?"N/A":r.acc.toFixed(1)+"%")+'</td><td><span class="hist-badge hist-'+decisionColor(r.decision)+'">'+r.decision+'</span></td></tr>').join("")+'</tbody></table>';
+}
+function showAssessment(d){
+  if(d.signals){currentSignals={...d.signals};updateSignalUI(currentSignals);}
+  updateRiskUI(d);
+  updateTrend(d);
+  const decision=finalDecision(d);
+  addLog("Final assessment: "+decision,decisionColor(decision));
+  const status=document.getElementById("cstatus");
+  status.textContent=(d.incident_source==="simulation"?"Simulation: ":"Assessment: ")+decision+" — no AWS changes";
+  status.style.color=decision==="DEPLOY"?"var(--green)":decision==="MANUAL REVIEW"?"var(--amber)":"var(--red)";
+  setTab("assess");
 }
 
 async function runAssessment(){
-  const btn=document.getElementById('run-btn');
-  if(btn.classList.contains('running'))return;
-  btn.className='run-btn running';btn.textContent='Analyzing signals...';
+  const btn=document.getElementById("run-btn");
+  if(btn.classList.contains("running"))return;
+  btn.className="run-btn running";btn.textContent="Analyzing signals...";
   try{
-    if(mode==='rt'){const sr=await fetch(`${API}/api/signals/realtime`);const sd=await sr.json();if(sd.status==='ok'){currentSignals={...sd.signals};updateSignalUI(currentSignals);}}
-    addLog(mode==='rt'?'Real-time signals fetched from AWS + ML model':'Running risk model on simulation signals...','b');
-    animateProg(async()=>{
-      try{
-        const signalsToSend=mode==='sim'?{...manualSignals}:{};
-        const d=await callRiskAPI(signalsToSend);
-        if(d.signals){currentSignals={...d.signals};updateSignalUI(currentSignals);}
-        updateRiskUI(d);
-        const score=d.risk_score;
-        addLog(`Risk score: ${score.toFixed(2)} — ${d.decision}`,score<.35?'g':score<.65?'a':'r');
-        updateTrend(score);
-        if(score<0.35){
-          const dep=await callDeploy(score);
-          addLog(dep.message||'Canary deployment started','g');
-          btn.className='run-btn done';btn.textContent='✓ Deployment Approved';
-          await fetchVersions();
-          document.getElementById('c-new').className='cbox new';
-          document.getElementById('cstatus').textContent='Canary active — monitoring live metrics';
-          document.getElementById('cstatus').style.color='var(--green)';
-          if(monTimer)clearInterval(monTimer);
-           setInterval(()=>{
-           fetchMonitor();
-           fetchVersions();  // ← ADD: monitoring ke dauran bhi live update
-           },5000);
-        }else if(score<0.65){
-          btn.className='run-btn idle';btn.textContent='Run Deployment Check';
-          document.getElementById('cstatus').textContent='Deployment paused — manual review required';
-          document.getElementById('cstatus').style.color='var(--amber)';
-        }else{
-          btn.className='run-btn blocked';btn.textContent='✕ Deployment Blocked';
-          addLog('Pipeline halted. Security incident raised.','r');
-          document.getElementById('cstatus').textContent='Blocked — security incident raised';
-          document.getElementById('cstatus').style.color='var(--red)';
-        }
-        setTimeout(()=>{if(btn.classList.contains('done')||btn.classList.contains('blocked')){btn.className='run-btn idle';btn.textContent='Run Deployment Check';}},4000);
-      }catch(e){btn.className='run-btn idle';btn.textContent='Run Deployment Check';toast('Risk API error: '+e.message);}
-    });
-  }catch(e){btn.className='run-btn idle';btn.textContent='Run Deployment Check';toast('Error: '+e.message);}
+    const simulation=mode==="sim";
+    if(!simulation && !(await fetchAndShowRealtime()))throw new Error("Live signals unavailable; deployment not attempted.");
+    const d=await callRiskAPI({...currentSignals},simulation);
+    showAssessment(d);
+    // Existing deployment flow in real-time only; use final server decision.
+    if(!simulation && mode==="rt" && d.incident_source==="live" && finalDecision(d)==="DEPLOY"){
+      if(!Number.isFinite(d.risk_score))throw new Error("Risk score unavailable.");
+      if(d.audit_error || d.incident_error || d.approval_error)throw new Error("Assessment evidence incomplete; deployment not attempted.");
+      btn.textContent="Running canary release...";
+      const status=document.getElementById("cstatus");
+      status.textContent="Canary deployment check in progress...";
+      clearInterval(monTimer);monTimer=null;liveRollbackEnabled=false;
+      const dep=await callDeploy(d.risk_score);
+      const messages={deployed:"Canary promoted",rolled_back:"Canary rolled back",dry_run:"Canary dry run — no AWS changes",skipped:"Canary skipped",blocked:"Deployment blocked",review:"Manual review required"};
+      status.textContent=messages[dep.status]||dep.message||"Canary outcome unknown";
+      status.style.color=dep.status==="deployed"?"var(--green)":dep.status==="rolled_back"||dep.status==="blocked"||dep.status==="error"?"var(--red)":"var(--amber)";
+      addLog(dep.message||status.textContent,dep.status==="deployed"?"g":dep.status==="blocked"||dep.status==="rolled_back"||dep.status==="error"?"r":"b");
+      liveRollbackEnabled=dep.status==="deployed";
+      if(mode==="rt"){
+        await fetchVersions();await fetchMonitor();
+        monTimer=setInterval(async()=>{if(mode==="rt"){await fetchVersions();await fetchMonitor();}},5000);
+      }
+    }
+  }catch(e){toast("Assessment/deployment error: "+e.message);addLog(e.message,"r");document.getElementById("cstatus").textContent=e.message;}
+  finally{btn.className="run-btn idle";btn.textContent="Run Deployment Check";}
 }
 
 function applyScenario(){
@@ -606,15 +647,14 @@ function applyScenario(){
 }
 
 async function runScenario(){
-  const btn=document.getElementById('s-run-btn');
-  btn.className='run-btn running';btn.textContent='Simulating...';
+  const btn=document.getElementById("s-run-btn");
+  btn.className="run-btn running";btn.textContent="Simulating...";
   try{
-    const d=await callRiskAPI(currentSignals);updateRiskUI(d);
-    const score=d.risk_score;
-    addLog(`Scenario risk: ${score.toFixed(2)} — ${d.decision}`,score<.35?'g':score<.65?'a':'r');
-    updateTrend(score);
-  }catch(e){toast('Error: '+e.message);}
-  btn.className='run-btn idle';btn.textContent='Simulate Scenario';
+    setMode("sim");
+    applyScenario();
+    showAssessment(await callRiskAPI(currentSignals,true));
+  }catch(e){toast("Error: "+e.message);}
+  finally{btn.className="run-btn idle";btn.textContent="Simulate Scenario";}
 }
 
 function slUpdate(key,val){
@@ -627,54 +667,28 @@ function slUpdate(key,val){
 
 async function runManual(){
   try{
-    const d=await callRiskAPI(currentSignals);updateRiskUI(d);
-    addLog(`Manual risk: ${d.risk_score.toFixed(2)} — ${d.decision}`,d.risk_score<.35?'g':d.risk_score<.65?'a':'r');
-    updateTrend(d.risk_score);
-  }catch(e){toast('Error: '+e.message);}
+    setMode("sim");
+    showAssessment(await callRiskAPI({...manualSignals},true));
+  }catch(e){toast("Error: "+e.message);}
 }
-
-
-
 async function checkBackend(){
   try{
-    const r = await fetch(`/api/risk/assess`, {
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({
-        signals:{
-          accuracy:.92,
-          accuracy_drift:.03,
-          confidence_variance:.08,
-          entropy:.42,
-          training_time:4.2,
-          latency_spike:.18,
-          permission_change:0,
-          dataset_public:0
-        }
-      })
-    });
-
-    const d = await r.json();
-
-    if(d.risk_score !== undefined){
-      document.getElementById('api-status').textContent = 'backend: connected ✓';
-      document.getElementById('api-status').style.color = 'var(--green)';
-    } else {
-      // 🔧 fallback (missing tha)
-      document.getElementById('api-status').textContent = 'backend: offline ✗';
-      document.getElementById('api-status').style.color = 'var(--red)';
-    }
-
-  } catch(e){
-    document.getElementById('api-status').textContent = 'backend: offline ✗';
-    document.getElementById('api-status').style.color = 'var(--red)';
+    const r=await fetch("/api/health");
+    if(!r.ok)throw new Error("HTTP "+r.status);
+    document.getElementById("api-status").textContent="backend: connected";
+    document.getElementById("api-status").style.color="var(--green)";
+  }catch(e){
+    document.getElementById("api-status").textContent="backend: offline";
+    document.getElementById("api-status").style.color="var(--red)";
   }
 }
+
 async function fetchVersions(){
   try{
     const r = await fetch('/api/deploy/versions');
     const d = await r.json();
-    if(d.status === 'ok'){
+    if(d.status === 'ok' && mode==="rt"){
+      canaryActive=Boolean(d.has_canary);
       // Real versions from Lambda
       const stableBox = document.getElementById('c-prod');
       const canaryBox = document.getElementById('c-new');
@@ -704,9 +718,6 @@ async function loadRealSignals(){
 applyScenario();
 updateSignalUI(currentSignals);
 checkBackend();
-loadRealSignals();
-fetchAndShowRealtime();
-fetchVersions();
 </script>
 </body>
 </html>

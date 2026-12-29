@@ -143,12 +143,12 @@ def governance_report_compliance():
 @gov_bp.route("/governance/report/evidence")
 def governance_report_evidence():
     try:
-        from governance.evidence import generate_evidence
-        paths = generate_evidence()
-        return Response(Path(paths["markdown"]).read_text(encoding="utf-8"), mimetype="text/plain")
+        from compliance.report import generate_compliance_report
+        paths = generate_compliance_report()
+        return Response(Path(paths["json"]).read_text(encoding="utf-8"),
+                        mimetype="application/json")
     except Exception as e:
         return Response("Evidence report unavailable: " + type(e).__name__, status=501)
-
 
 PAGE = r"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Governance Centre</title>

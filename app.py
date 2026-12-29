@@ -1588,8 +1588,43 @@ def attach_incidents(result, signals, simulation=False):
     return result
 
 
+def finish_assessment(result, signals, simulation=False):
+    """Record a demo or live assessment, and create a review request if required."""
+    from governance import approvals, audit
+    source = "simulation" if simulation else "live"
+    if not simulation:
+        from supply_chain.deploy_guard import record_assessment
+        record_assessment(result)
+    result = attach_incidents(result, signals, simulation=simulation)
+    result["incident_source"] = source
+    if result.get("decision") == "MANUAL REVIEW":
+        summary = "[" + source.upper() + "] " + (
+            result.get("policy_summary") or "Risk assessment requires review")
+        requester = "simulation" if simulation else "pipeline"
+        try:
+            result["approval_id"] = approvals.request_review(
+                "risk_model.pkl", result["risk_score"], summary,
+                requested_by=requester)
+        except Exception as exc:
+            app.logger.exception("Approval creation failed")
+            result["approval_error"] = type(exc).__name__
+    try:
+        audit.append_audit("risk_assessment", {
+            "source": source, "signals": signals, "result": result
+        }, actor=source)
+    except Exception as exc:
+        app.logger.exception("Assessment audit failed")
+        result["audit_error"] = type(exc).__name__
+    return result
+
+
 from governance.api import gov_bp
 app.register_blueprint(gov_bp)
+
+
+@app.route("/api/health")
+def demo_health():
+    return jsonify({"status": "ok"})
 
 
 @app.route("/api/integrity")
@@ -1621,19 +1656,8 @@ def assess():
         signals = get_cached_signals()
 
     result = hybrid_assessment(signals, run_risk)
-    from supply_chain.deploy_guard import record_assessment
-    record_assessment(result)
-    result = attach_incidents(result, signals, simulation=bool(data and "signals" in data))
-    try:
-        from governance.audit import append_audit
-        append_audit("risk_assessment", {
-            "signals": signals,
-            "result": {k: v for k, v in result.items()
-                       if isinstance(v, (int, float, str, bool))}})
-    except Exception as e:
-        print("[audit] append failed:", type(e).__name__)
+    result = finish_assessment(result, signals, simulation=bool(data and "signals" in data))
     return jsonify({**result, "signals": signals})
-
 
 @app.route("/api/pipeline/run", methods=["POST"])
 def pipeline_run():
@@ -1643,11 +1667,8 @@ def pipeline_run():
     """
     signals = get_real_signals()
     result = hybrid_assessment(signals, run_risk)
-    from supply_chain.deploy_guard import record_assessment
-    record_assessment(result)
-    result = attach_incidents(result, signals)
+    result = finish_assessment(result, signals)
     return jsonify({**result, "signals": signals})
-
 
 @app.route("/api/deploy/canary", methods=["POST"])
 def deploy():
@@ -1661,15 +1682,11 @@ def deploy():
         try:
             from canary_controller import perform_canary_release
             result = perform_canary_release()
-            return jsonify({
-                "status":  "deployed",
-                "message": f"Canary result: {result}"
-            })
+            status = {"PROMOTED": "deployed", "ROLLED_BACK": "rolled_back",
+                      "DRY_RUN": "dry_run", "SKIPPED": "skipped"}.get(result, "error")
+            return jsonify({"status": status, "message": f"Canary result: {result}"})
         except Exception as e:
-            return jsonify({
-                "status":  "deployed",
-                "message": f"Canary error: {str(e)}"
-            })
+            return jsonify({"status": "error", "message": f"Canary error: {str(e)}"}), 500
     elif score < risk_threshold + 0.30:
         return jsonify({"status": "review",   "message": "Flagged for manual review."})
     else:
